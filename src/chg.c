@@ -270,7 +270,12 @@ static void one_port(const chg_in_t XD *in, uint8_t k, uint8_t XD *ev)
     W.v = (uint16_t)((W.v + 3u * in->v_now[k]) >> 2);
     W.i = (uint16_t)((W.i + (uint32_t)in->i_now[k]) >> 1);
 
-    if (!in->run || !in->en[k]) { p_reset(&W, in->iset[k]); return; }
+    if (!in->run) {
+        W.v = in->v_now[k];  /* idle display and battery detection use the latest ADC reading */
+        p_reset(&W, in->iset[k]);
+        return;
+    }
+    if (!in->en[k]) { p_reset(&W, in->iset[k]); return; }
 
     /* cell present? (1.00 V).  Removal clears everything including a latched fault. */
     if (W.v < V_DEAD) {

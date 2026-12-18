@@ -10,6 +10,7 @@ typedef struct {
     uint16_t tgt;                         /* target voltage, vu */
     uint8_t  state[NPORTS];               /* PS_* */
     uint16_t v[NPORTS], i[NPORTS];        /* filtered readings: vu / iu */
+    uint8_t present;                      /* raw ADC battery-presence mask */
     uint8_t  alarm;                       /* STOP_* reason shown in the input-voltage box, 0 = none */
     uint8_t  usb_off;                     /* DISABLE USB POWER is on: the input-voltage box is green and says so now and then */
     uint8_t  parked[NPORTS];              /* the user limits hold this port with no current (it waits for room) */
@@ -28,6 +29,8 @@ void ui_splash(void);
 /* full-screen message: the title (1x2, in the colour of role), a line under it (1x1) and up to two more lines (big 2x2, small 1x1); 0 = none */
 void ui_message(uint8_t role, const char *title, const char *line2, const char *big, const char *small);
 void ui_message_big(const char *big);     /* only the big line of the message on the screen, again (a number that changes) */
+void ui_inertia_init(uint8_t page);                 /* Inertia WhoopStor custom display */
+void ui_inertia_step(const ui_state_t *s, uint8_t page);
 void ui_main_init(void);                  /* draws the frame; elements fill in over the next calls (also when ps changes) */
 void ui_main_step(const ui_state_t *s);   /* refresh one element: the main screen, or with ps set the port settings mode on it */
 

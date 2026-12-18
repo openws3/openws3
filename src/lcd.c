@@ -6,6 +6,7 @@
 #include "lcd.h"
 #include "hal.h"
 #include "font.h"
+#include "inertia_logo.h"
 
 __sbit __at (0xB5) SDA;
 __sbit __at (0xB7) SCL;
@@ -116,6 +117,21 @@ void lcd_fill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color)
     window(x, y, w, h);
     while (n--) { tx(hi); tx(lo); }
     CS = 1;
+}
+
+void lcd_bitmap(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t stride, const CODE uint8_t *data, uint16_t fg)
+{
+    uint8_t row, col, start;
+    for (row = 0; row < h; row++) {
+        col = 0;
+        while (col < w) {
+            while (col < w && !(data[(uint16_t)row * stride + col / 8] & (0x80u >> (col & 7)))) col++;
+            start = col;
+            while (col < w && (data[(uint16_t)row * stride + col / 8] & (0x80u >> (col & 7)))) col++;
+            if (col > start)
+                lcd_fill((uint8_t)(x + start), (uint8_t)(y + row), (uint8_t)(col - start), 1, fg);
+        }
+    }
 }
 
 /* the small letters, a column per byte, bit 0 = the top of five rows: M, A, H */

@@ -2,13 +2,16 @@
 #include "layout.h"
 #include "theme.h"
 #include "lcd.h"
+#include "inertia_logo.h"
 #include "cal.h"
 #include "fmt.h"
 #include "chg.h"
+#include "sup.h"
 #include "dbgscr.h"
 #include "portset.h"
 #include "version.h"
 #include "version_build.h"
+#include "hal.h"
 
 #define NELEM (3 + NPORTS * 3)           /* 3 header boxes, then per port: voltage, status text, dot */
 #define NBOX  (3 + NPORTS)               /* the 3 header boxes, then the port cells */
@@ -26,6 +29,31 @@ static uint8_t cell_y(uint8_t p) { return UI_CELL_Y0 + (p / 3) * UI_CELL_PITCH_Y
 
 static uint8_t slen(const char *s) { uint8_t n = 0; while (s[n]) n++; return n; }
 static void scopy(char XD *d, const char *s) { while ((*d++ = *s++) != 0) ; }
+
+/* Small rounded banner background, with a 3-pixel corner radius. */
+static void iw_round_box(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color)
+{
+    lcd_fill(x + 2, y, w - 4, 1, color);
+    lcd_fill(x + 1, y + 1, w - 2, 1, color);
+    lcd_fill(x, y + 2, w, h - 4, color);
+    lcd_fill(x + 1, y + h - 2, w - 2, 1, color);
+    lcd_fill(x + 2, y + h - 1, w - 4, 1, color);
+}
+
+/* Animate the rounded cell background without repainting its voltage text. */
+static void iw_round_box_behind_text(uint8_t x, uint8_t y, uint8_t w, uint8_t h,
+                                     uint16_t color, uint8_t tx, uint8_t ty,
+                                     uint8_t tw, uint8_t th)
+{
+    lcd_fill(x + 2, y, w - 4, 1, color);
+    lcd_fill(x + 1, y + 1, w - 2, 1, color);
+    lcd_fill(x, y + 2, w, ty - (y + 2), color);
+    lcd_fill(x, ty, tx - x, th, color);
+    lcd_fill(tx + tw, ty, (x + w) - (tx + tw), th, color);
+    lcd_fill(x, ty + th, w, (y + h - 2) - (ty + th), color);
+    lcd_fill(x + 1, y + h - 2, w - 2, 1, color);
+    lcd_fill(x + 2, y + h - 1, w - 4, 1, color);
+}
 
 /* Only the characters that changed are drawn: at the bus rate a whole row takes ~13 ms, a 1x2 glyph ~1 ms.  diff() finds the span
  * [d_first, d_last) of `s` (n characters) that differs from `was`, what the screen shows; 0 = nothing changed. */
@@ -67,12 +95,12 @@ static void centered(uint8_t y, const char *text, uint8_t sx, uint8_t sy, uint16
 
 void ui_splash(void)
 {
-    lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, th(R_BG));
-    lcd_fill(0, 14, LCD_PX_W, 3, th(R_BAD));
-    lcd_fill(0, 63, LCD_PX_W, 3, th(R_BAD));
-    centered(24, "OPENWS3", 2, 2, th(R_TEXT), th(R_BG));
-    centered(44, "OPEN FW FOR WHOOPSTOR V3", 1, 1, th(R_INFO), th(R_BG));
-    centered(54, "V" STR(FW_MAJOR) "." STR(FW_MINOR) FW_STAGE " " FW_BUILD_STR, 1, 1, th(R_DIM), th(R_BG));
+    lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, 0x0000u);
+    lcd_bitmap((LCD_PX_W - INERTIA_LOGO_W) / 2, 6,
+               INERTIA_LOGO_W, INERTIA_LOGO_H, INERTIA_LOGO_STRIDE,
+               inertia_logo_bitmap, 0xFFFFu);
+    lcd_fill(48, 60, 64, 1, 0x31A6u);
+    lcd_text(29, 68, "VIFLY WHOOPSTOR 3", 1, 1, 0xFFFFu, 0x0000u);
 }
 
 static char XD mbig[8];                              /* the big line of the message on the screen, and its colour */
@@ -126,7 +154,7 @@ static uint8_t changed(uint8_t e, uint16_t c)
 static void box_draw(uint8_t b, uint16_t bg)
 {
     uint8_t p, x, y, k;
-    char d[2];
+    static char XD d[2];
     box_bg[b] = bg;
     if (b < 3) {
         lcd_fill(box_x(b), UI_HDR_Y, UI_BOX_W, UI_HDR_H, bg);
@@ -143,11 +171,301 @@ static void box_draw(uint8_t b, uint16_t bg)
 
 static void box(uint8_t b, uint16_t bg) { if (box_bg[b] != bg) box_draw(b, bg); }
 
+
+/* Inertia WhoopStor: compact two-page display.  The charger/control path is unchanged. */
+#define IW_PINK  0xF810u
+#define IW_GREEN 0x07F1u
+#define IW_BLACK 0x0000u
+#define IW_WHITE 0xFFFFu
+
+static uint8_t XD iw_page;
+static uint8_t XD iw_settings_first;
+static uint8_t XD iw_cur_step, iw_volt_step;
+static uint32_t XD iw_cur_fade_at, iw_volt_fade_at;
+static uint8_t XD iw_cur_draw, iw_volt_draw;
+static uint8_t XD iw_cur, iw_volt;
+static uint8_t XD iw_kind[NPORTS];
+static uint8_t XD iw_idle;
+static uint8_t XD iw_banner;
+static uint32_t XD iw_anim_run_at;
+static uint16_t XD iw_anim_color[NPORTS];
+static uint8_t XD iw_anim_run;
+static uint16_t XD iw_cell_anim[NPORTS];
+static char XD iw_text[NPORTS][6];
+
+#define IW_PANEL_GREY 0x1082u
+
+static uint16_t iw_outline_color(uint8_t step)
+{
+    if (step == 0u) return IW_GREEN;
+    if (step == 1u) return 0x04A3u;
+    return IW_PANEL_GREY;
+}
+
+static void iw_settings_text(uint8_t right, const char *value)
+{
+    if (right) {
+        lcd_text((uint8_t)(80 + (80 - slen(value) * 12) / 2),
+                 26, value, 2, 2, IW_WHITE, IW_PANEL_GREY);
+        lcd_text(99, 45, "Voltage", 1, 1, IW_WHITE, IW_PANEL_GREY);
+    } else {
+        lcd_text((uint8_t)((80 - slen(value) * 12) / 2),
+                 26, value, 2, 2, IW_WHITE, IW_PANEL_GREY);
+        lcd_text(19, 45, "Current", 1, 1, IW_WHITE, IW_PANEL_GREY);
+    }
+}
+
+static void iw_settings_panel(uint8_t right, const char *value, uint16_t color)
+{
+    uint8_t x = right ? 81 : 1;
+
+    iw_round_box(x, 1, 78, 78, color);
+    iw_settings_text(right, value);
+}
+
+static void iw_settings_outline(uint8_t right, uint16_t color)
+{
+    uint8_t x = right ? 81 : 1;
+    uint8_t y = 1;
+    uint8_t w = 78;
+    uint8_t h = 78;
+
+    lcd_fill(x + 2, y, w - 4, 1, color);
+    lcd_fill(x + 1, y + 1, w - 2, 1, color);
+    lcd_fill(x, y + 2, 1, h - 4, color);
+    lcd_fill(x + w - 1, y + 2, 1, h - 4, color);
+    lcd_fill(x + 1, y + h - 2, w - 2, 1, color);
+    lcd_fill(x + 2, y + h - 1, w - 4, 1, color);
+}
+
+static void iw_anim_update(uint8_t k, uint32_t now)
+{
+    uint32_t elapsed = now - iw_anim_run_at;
+    uint32_t offset = (uint32_t)k * 267u;
+    uint32_t phase = (elapsed + 1600u - (offset % 1600u)) % 1600u;
+    uint8_t step = (uint8_t)(phase / 25u);
+    uint8_t level;
+
+    if (step < 32u)
+        level = (uint8_t)(31u - ((uint16_t)step * 25u / 32u));
+    else
+        level = (uint8_t)(6u + ((uint16_t)(step - 32u) * 25u / 32u));
+
+    iw_anim_color[k] = (uint16_t)(((uint16_t)level << 11) |
+                                  ((uint16_t)(level * 16u + 15u) / 31u));
+}
+
+void ui_inertia_init(uint8_t page)
+{
+    uint8_t k;
+    iw_page = page;
+    iw_settings_first = (uint8_t)(page == 1);
+    iw_cur_step = iw_volt_step = 3;
+    iw_cur_draw = iw_volt_draw = 0;
+    iw_cur_fade_at = iw_volt_fade_at = 0;
+    iw_cur = iw_volt = 0xFF;
+    iw_idle = 0xFF;
+    iw_banner = 0;
+    iw_anim_run = 0;
+    iw_anim_run_at = 0;
+    for (k = 0; k < NPORTS; k++) {
+        iw_anim_color[k] = IW_PINK;
+        iw_kind[k] = 0xFF;
+        iw_cell_anim[k] = 0xFFFFu;
+        iw_text[k][0] = 0;
+    }
+    lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, 0x0000u);
+}
+
+void ui_inertia_step(const ui_state_t *s, uint8_t page)
+{
+    uint8_t k;
+    static char XD t[8];
+    if (iw_page != page) ui_inertia_init(page);
+    if (page == 1) {
+        static char XD a[8];
+        uint32_t now = hal_ms();
+        uint8_t cur_changed = (iw_cur != s->iset);
+        uint8_t volt_changed = (iw_volt != s->volt);
+
+        fmt_a1(a, cal_set_to_ma(s->iset));
+        switch (s->volt < NVOLTS ? s->volt : VOLT_4_20) {
+            case VOLT_4_35: scopy(t, "4.35V"); break;
+            case VOLT_3_80: scopy(t, "3.80V"); break;
+            case VOLT_3_85: scopy(t, "3.85V"); break;
+            default:        scopy(t, "4.20V"); break;
+        }
+
+        if (iw_settings_first) {
+            iw_cur = s->iset;
+            iw_volt = s->volt;
+            iw_settings_panel(0, a, IW_PANEL_GREY);
+            iw_settings_panel(1, t, IW_PANEL_GREY);
+            iw_settings_first = 0;
+            return;
+        }
+
+        if (cur_changed) {
+            iw_cur = s->iset;
+            iw_settings_text(0, a);
+            iw_cur_step = 0;
+            iw_cur_fade_at = now;
+            iw_cur_draw = 1;
+        }
+        if (volt_changed) {
+            iw_volt = s->volt;
+            iw_settings_text(1, t);
+            iw_volt_step = 0;
+            iw_volt_fade_at = now;
+            iw_volt_draw = 1;
+        }
+
+        if (iw_cur_draw) {
+            iw_settings_outline(0, iw_outline_color(iw_cur_step));
+            iw_cur_draw = 0;
+            iw_cur_fade_at = now;
+            if (iw_cur_step == 2u) iw_cur_step = 3u;
+        } else if (iw_cur_step < 2u &&
+                   (uint32_t)(now - iw_cur_fade_at) >= 100u) {
+            iw_cur_step++;
+            iw_cur_draw = 1;
+        }
+
+        if (iw_volt_draw) {
+            iw_settings_outline(1, iw_outline_color(iw_volt_step));
+            iw_volt_draw = 0;
+            iw_volt_fade_at = now;
+            if (iw_volt_step == 2u) iw_volt_step = 3u;
+        } else if (iw_volt_step < 2u &&
+                   (uint32_t)(now - iw_volt_fade_at) >= 100u) {
+            iw_volt_step++;
+            iw_volt_draw = 1;
+        }
+
+        return;
+    }
+    if (iw_idle != (uint8_t)!s->run) {
+        iw_idle = (uint8_t)!s->run;
+        iw_banner = 0;
+        for (k = 0; k < NPORTS; k++) iw_kind[k] = 0xFF;
+        lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, IW_BLACK);
+    }
+
+    if (s->run) {
+        uint32_t now = hal_ms();
+
+        if (!iw_anim_run) {
+            iw_anim_run = 1;
+            iw_anim_run_at = now;
+        }
+
+        for (k = 0; k < NPORTS; k++) {
+            if (s->state[k] != PS_FULL &&
+                !(s->state[k] == PS_IDLE && s->v[k] < V_DEAD))
+                iw_anim_update(k, now);
+            else
+                iw_anim_color[k] = IW_PINK;
+        }
+    } else {
+        iw_anim_run = 0;
+        for (k = 0; k < NPORTS; k++)
+            iw_anim_color[k] = IW_PINK;
+    }
+
+    for (k = 0; k < NPORTS; k++) {
+        uint8_t col = k % 3, row = k / 3;
+        uint8_t x0 = col == 0 ? 0 : col == 1 ? 54 : 107;
+        uint8_t y0 = row ? 40 : 0;
+        uint8_t w = col == 0 ? 53 : col == 1 ? 52 : 53;
+        uint8_t h = row ? 40 : 39;
+        uint8_t kind;
+        static char XD v[8];
+        uint16_t mv = cal_port_mv(s->v[k]);
+
+        if (!s->run) kind = 3;
+        else if (s->state[k] == PS_FULL) kind = 2;
+        else if (s->state[k] == PS_IDLE && s->v[k] < V_DEAD) kind = 0;
+        else kind = 1;
+
+        v[0] = 0;
+        v[1] = v[2] = v[3] = v[4] = v[5] = 0;
+        if (kind == 1 || kind == 2 || (kind == 3 && s->v[k] >= V_DEAD))
+            fmt_v2(v, mv);
+
+        if (iw_kind[k] != kind) {
+            uint16_t bg = kind == 1 ? iw_anim_color[k] : kind == 2 ? IW_GREEN : IW_BLACK;
+            iw_round_box(x0, y0, w, h, bg);
+            iw_kind[k] = kind;
+            iw_cell_anim[k] = kind == 1 ? iw_anim_color[k] : 0xFFFFu;
+                iw_text[k][0] = (char)0xFF;
+        }
+
+        if (kind == 1 && iw_cell_anim[k] != iw_anim_color[k]) {
+            uint8_t tw = (uint8_t)(slen(v) * 6);
+            uint8_t tx = (uint8_t)(x0 + (w - tw) / 2);
+            uint8_t ty = (uint8_t)(y0 + (h - 16) / 2);
+
+            iw_round_box_behind_text(x0, y0, w, h, iw_anim_color[k],
+                                     tx, ty, tw, 16);
+            lcd_text(tx, ty, v, 1, 2, IW_WHITE, iw_anim_color[k]);
+
+            iw_cell_anim[k] = iw_anim_color[k];
+        }
+
+        if (iw_text[k][0] != v[0] || iw_text[k][1] != v[1] ||
+            iw_text[k][2] != v[2] || iw_text[k][3] != v[3] ||
+            iw_text[k][4] != v[4] || iw_text[k][5] != v[5]) {
+
+            uint16_t bg = kind == 1 ? iw_anim_color[k] : kind == 2 ? IW_GREEN : IW_BLACK;
+            uint16_t fg = kind == 3 ? 0x4A69u : kind == 2 ? IW_BLACK : IW_WHITE;
+
+
+            if (v[0]) {
+                uint8_t tw = (uint8_t)(slen(v) * 6);
+                lcd_text((uint8_t)(x0 + (w - tw) / 2),
+                         (uint8_t)(y0 + (h - 16) / 2),
+                         v, 1, 2, fg, bg);
+            } else {
+                lcd_fill((uint8_t)(x0 + (w - 30) / 2),
+                         (uint8_t)(y0 + (h - 16) / 2),
+                         30, 16, bg);
+            }
+
+            scopy(iw_text[k], v);
+            if (!v[0])
+                iw_text[k][1] = iw_text[k][2] = iw_text[k][3] =
+                iw_text[k][4] = iw_text[k][5] = 0;
+        }
+
+    }
+
+    if (iw_idle) {
+        uint8_t battery_mask = s->present;
+
+        if (iw_banner != (uint8_t)(battery_mask + 1)) {
+            uint8_t any_battery = battery_mask != 0;
+            lcd_fill(0, 27, LCD_PX_W, 25, IW_BLACK);
+
+            if (any_battery) {
+                iw_round_box(31, 27, 98, 25, IW_GREEN);
+                lcd_text(35, 32, "HOLD START/STOP", 1, 1, IW_BLACK, IW_GREEN);
+                lcd_text(53, 41, "TO CHARGE", 1, 1, IW_BLACK, IW_GREEN);
+            } else {
+                iw_round_box(31, 27, 98, 25, IW_PINK);
+                lcd_text(44, 32, "NO BATTERIES", 1, 1, IW_WHITE, IW_PINK);
+                lcd_text(56, 40, "DETECTED", 1, 1, IW_WHITE, IW_PINK);
+            }
+
+            iw_banner = (uint8_t)(battery_mask + 1);
+        }
+    }
+}
+
+
 void ui_main_init(void)
 {
-    uint8_t b;
-    lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, th(R_BG));
-    for (b = 0; b < NBOX; b++) box_draw(b, th(R_BOX));
+    iw_page = 0xFF;
+    lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, 0x0000u);
     next_el = 0;
 }
 

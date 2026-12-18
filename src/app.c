@@ -41,7 +41,8 @@ static int16_t  XD rail_duty;
 static uint16_t XD bg_ref;                     /* slow baseline of the bandgap count: a jump away from it = a supply glitch */
 static uint8_t  XD lcd_cnt, bg_quiet;
 static uint8_t  XD stack_free, stack_div;     /* the stack's never-used bytes, read about once a second */
-static uint8_t  XD screen, text_row;          /* text_row: the row of the menu / diagnostics drawn next */
+static uint8_t  XD screen, text_row;
+static uint8_t  XD iw_page;             /* 1 = settings, 2 = six-port dashboard */          /* text_row: the row of the menu / diagnostics drawn next */
 static uint8_t  XD fatal_code, cond;          /* sup.h SF_* latched until the power is cycled; the condition now (SF_* or STOP_*), 0 = none */
 static uint8_t  XD test_ok, test_tries;       /* the rail self-test: passed, failed so far */
 static uint32_t XD test_at;                   /* ms: the next try */
@@ -125,6 +126,7 @@ static uint8_t selftest(void)
 void app_boot(void)
 {
     uint8_t n;
+    iw_page = 1;
 
     cfg_load();                                      /* flash reads are safe before anything is powered */
     th_set(settings.theme); apply_limits();
@@ -178,8 +180,20 @@ static void save_later(void) { save_at = hal_ms() + SAVE_DELAY_MS; if (!save_at)
 
 static uint8_t start_run(void)
 {
+    uint8_t k, any_battery = 0;
+
     if (save_at) save_main();
     if (run || sout.stop != STOP_NONE || fatal_code || !test_ok) return 0;
+
+    for (k = 0; k < NPORTS; k++) {
+        if (cout.v[k] >= V_DEAD) {
+            any_battery = 1;
+            break;
+        }
+    }
+
+    if (!any_battery) return 0;
+
     run = 1; stop_reason = 0; chg_init(); lim_reset();
     return 1;
 }
@@ -318,31 +332,29 @@ static void handle_buttons(void)
             if (ev == EV_OK) { menu_enter(); buzz_play(PAT_KEY); }
             continue;
         }
+        /* Inertia two-page controls.  A both-button hold still opens per-port settings. */
         switch (ev) {
         case EV_B1:
-            if (!run) {
-                settings.cur = cal_ma_step_up(settings.cur);
-                buzz_play(PAT_KEY);
-                save_later();
-            }
+            if (!run) { settings.cur = cal_ma_step_up(settings.cur); buzz_play(PAT_KEY); save_later(); }
             break;
         case EV_B1_LONG:
             if (run) stop_run(STOP_USER); else start_run();
             buzz_play(PAT_KEY);
             break;
-        case EV_OK: menu_enter(); buzz_play(PAT_KEY); break;
-        case EV_B2_LONG: ports_enter(); buzz_play(PAT_KEY); break;
         case EV_B2:
-            if (run) {                                   /* charging: the line under the voltage shows one item: current, target, mAh; the items take turns again after VIEW_MS */
-                view = (uint8_t)(view % 3 + 1); view_at = hal_ms();
-                buzz_play(PAT_KEY);
-            } else {                                  /* no voltage change while charging */
-                settings.volt = (uint8_t)((settings.volt + 1) % NVOLTS);
-                buzz_play(PAT_KEY);
-                save_later();
-            }
+            if (!run) { settings.volt = (uint8_t)((settings.volt + 1) % NVOLTS); save_later(); }
+            buzz_play(PAT_KEY);
             break;
+        case EV_B2_LONG:
+            if (iw_page == 2 && run) stop_run(STOP_USER);
+            iw_page = iw_page == 1 ? 2 : 1;
+            ui_inertia_init(iw_page);
+            buzz_play(PAT_KEY);
+            break;
+        case EV_OK: menu_enter(); buzz_play(PAT_KEY); break;
+        case EV_BACK: ports_enter(); buzz_play(PAT_KEY); break;
         }
+        continue;
     }
 }
 
@@ -477,6 +489,36 @@ static void ui_fill(void)
     ui.slot = (uint8_t)((uint16_t)(hal_ms() >> 10) % 12);            /* 12 = 2 x 3 x 2: a tile with 2, 3 or 4 items gives each the same turns */
     ui.usb_off = settings.usb_off;
     ui.ps = screen != SCR_PORTS ? 0 : portset_editing() ? 2 : 1; ui.sel = portset_port(); ui.locked = portset_locked();
+    {
+        static uint16_t XD peak[NPORTS];
+        static uint8_t XD low_count[NPORTS], removed;
+        ui.present = 0;
+        for (k = 0; k < NPORTS; k++) {
+            uint16_t raw = adc_now(port_v_ch(k));
+            uint8_t bit = (uint8_t)(1u << k);
+
+            if (raw < V_DEAD) {
+                peak[k] = 0;
+                low_count[k] = 0;
+                removed &= (uint8_t)~bit;
+            } else if (removed & bit) {
+                if ((uint32_t)raw * 100u > (uint32_t)peak[k] * 85u) {
+                    removed &= (uint8_t)~bit;
+                    peak[k] = raw;
+                }
+            } else if (raw > peak[k]) {
+                peak[k] = raw;
+                low_count[k] = 0;
+            } else if (peak[k] && (uint32_t)raw * 100u < (uint32_t)peak[k] * 70u) {
+                if (++low_count[k] >= 3) removed |= bit;
+            } else {
+                low_count[k] = 0;
+            }
+
+            if (raw >= V_DEAD && !(removed & bit))
+                ui.present |= bit;
+        }
+    }
     for (k = 0; k < NPORTS; k++) {
         ui.state[k] = cout.state[k]; ui.v[k] = cout.v[k]; ui.i[k] = cout.i[k]; ui.parked[k] = (uint8_t)(cout.held[k] == 2);
         ui.set[k] = portset_get(k); ui.want[k] = cin.iset[k];
@@ -504,6 +546,10 @@ static void dbg_fill(void)
 static void display_pass(void)
 {
     ui_fill();
+    if (run && ui.present == 0) {
+        stop_run(STOP_USER);
+        ui.run = 0;
+    }
     if (screen && screen != SCR_MENU && screen != SCR_PORTS) {
         dbg_fill();
         ui_text_row(text_row, dbg_text(screen, text_row), text_row == 0 ? th(R_INFO) : th(R_TEXT));
@@ -519,7 +565,7 @@ static void display_pass(void)
         cond_show(cond);                             /* the screen of the condition replaces the main screen */
     } else {
         if (cond_shown()) { cond_forget(); ui_main_init(); }              /* the condition is over: the main screen again */
-        ui_main_step(&ui);                               /* one element per pass: at the bus rate a big one takes ~5 ms */
+        ui_inertia_step(&ui, iw_page);                    /* compact settings or six-port dashboard */
     }
 }
 
