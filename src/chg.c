@@ -282,7 +282,11 @@ static void one_port(const chg_in_t XD *in, uint8_t k, uint8_t XD *ev)
         if (W.v < V_DEAD) { W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFu; W.v_start = 0; }
         return;
     }
-    if (!in->en[k]) { p_reset(&W, in->iset[k]); return; }
+    if (!in->en[k]) {
+        p_reset(&W, in->iset[k]);
+        if (in->v_now[k] < V_DEAD) { W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFu; W.v_start = 0; }
+        return;
+    }
 
     /* cell present? (1.00 V).  Removal clears everything including a latched fault. */
     if (W.v < V_DEAD) {
