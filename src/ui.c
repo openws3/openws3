@@ -260,7 +260,7 @@ void ui_menu_step(uint8_t selected, uint8_t values)
         {
             const char *state = on ? "ON" : "OFF";
             uint8_t state_w = (uint8_t)(slen(state) * 6u);
-            lcd_text((uint8_t)(150u - state_w), (uint8_t)(y + 6), state, 1, 1, fg, bg);
+            lcd_text((uint8_t)(156u - state_w), (uint8_t)(y + 6), state, 1, 1, fg, bg);
         }
     }
     iw_menu_selected = selected;
@@ -484,6 +484,18 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
                 } else {
                     iw_round_box_behind_text(x0, y0, w, h, iw_anim_color[k],
                                              tx, ty, tw, 16u, tx, (uint8_t)(ty + 16u), 0u, 0u);
+                }
+                /* The background helper deliberately protects the text rectangles.
+                   Refill those rectangles with the new colour, then redraw both
+                   lines immediately so no pixels retain the previous fade colour. */
+                lcd_fill(tx, ty, tw, 16u, iw_anim_color[k]);
+                lcd_text(tx, ty, v, 1, 2, IW_WHITE, iw_anim_color[k]);
+                if (has_extra) {
+                    uint8_t ew = (uint8_t)(slen(extra) * 6u);
+                    uint8_t ex = (uint8_t)(x0 + (w - ew) / 2u);
+                    uint8_t ey = (uint8_t)(y0 + 27u);
+                    lcd_fill(ex, ey, ew, 8u, iw_anim_color[k]);
+                    lcd_text(ex, ey, extra, 1, 1, IW_WHITE, iw_anim_color[k]);
                 }
             }
             iw_cell_anim[k] = iw_anim_color[k];
