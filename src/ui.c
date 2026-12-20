@@ -309,7 +309,6 @@ void ui_inertia_init(uint8_t page)
         iw_cell_anim[k] = 0xFFFFu;
         iw_text[k][0] = 0;
         iw_extra[k][0] = 0;
-        iw_extra[k][0] = 0;
     }
     lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, 0x0000u);
 }
@@ -475,7 +474,7 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
             uint16_t bg = kind == 1 ? iw_anim_color[k] : kind == 2 ? IW_GREEN : IW_BLACK;
             uint16_t fg = kind == 3 ? 0x4A69u : kind == 2 ? IW_BLACK : IW_WHITE;
             uint8_t changed_v = 0, changed_extra = 0, j;
-            for (j = 0; j < 9; j++) {
+            for (j = 0; j < 10; j++) {
                 if (iw_text[k][j] != v[j]) changed_v = 1;
                 if (iw_extra[k][j] != extra[j]) changed_extra = 1;
             }
