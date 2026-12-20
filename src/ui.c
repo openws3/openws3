@@ -43,14 +43,18 @@ static void iw_round_box(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t co
 /* Animate the rounded cell background without repainting its voltage text. */
 static void iw_round_box_behind_text(uint8_t x, uint8_t y, uint8_t w, uint8_t h,
                                      uint16_t color, uint8_t tx, uint8_t ty,
-                                     uint8_t tw, uint8_t th)
+                                     uint8_t tw, uint8_t th,
+                                     uint8_t ex, uint8_t ey, uint8_t ew, uint8_t eh)
 {
     lcd_fill(x + 2, y, w - 4, 1, color);
     lcd_fill(x + 1, y + 1, w - 2, 1, color);
     lcd_fill(x, y + 2, w, ty - (y + 2), color);
     lcd_fill(x, ty, tx - x, th, color);
     lcd_fill(tx + tw, ty, (x + w) - (tx + tw), th, color);
-    lcd_fill(x, ty + th, w, (y + h - 2) - (ty + th), color);
+    lcd_fill(x, ty + th, w, ey - (ty + th), color);
+    lcd_fill(x, ey, ex - x, eh, color);
+    lcd_fill(ex + ew, ey, (x + w) - (ex + ew), eh, color);
+    lcd_fill(x, ey + eh, w, (y + h - 2) - (ey + eh), color);
     lcd_fill(x + 1, y + h - 2, w - 2, 1, color);
     lcd_fill(x + 2, y + h - 1, w - 4, 1, color);
 }
@@ -253,7 +257,11 @@ void ui_menu_step(uint8_t selected, uint8_t values)
         fg = k == selected ? IW_BLACK : IW_WHITE;
         iw_round_box(1, y, 158, 18, bg);
         lcd_text(10, (uint8_t)(y + 6), LABELS[k], 1, 1, fg, bg);
-        lcd_text(142, (uint8_t)(y + 6), on ? "ON" : "OFF", 1, 1, fg, bg);
+        {
+            const char *state = on ? "ON" : "OFF";
+            uint8_t state_w = (uint8_t)(slen(state) * 6u);
+            lcd_text((uint8_t)(150u - state_w), (uint8_t)(y + 6), state, 1, 1, fg, bg);
+        }
     }
     iw_menu_selected = selected;
     iw_menu_values = values;
@@ -463,16 +471,20 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
         }
 
         if (kind == 1 && iw_cell_anim[k] != iw_anim_color[k]) {
-            if (has_extra) {
-                iw_round_box(x0, y0, w, h, iw_anim_color[k]);
-                iw_text[k][0] = iw_extra[k][0] = (char)0xFF;
-            } else {
-                uint8_t tw = (uint8_t)(slen(v) * 6);
-                uint8_t tx = (uint8_t)(x0 + (w - tw) / 2);
-                uint8_t ty = (uint8_t)(y0 + (h - 16) / 2);
-                iw_round_box_behind_text(x0, y0, w, h, iw_anim_color[k], tx, ty, tw, 16);
-                lcd_text(tx, ty, v, 1, 2, IW_WHITE, iw_anim_color[k]);
-                iw_text[k][0] = (char)0xFF;
+            {
+                uint8_t tw = (uint8_t)(slen(v) * 6u);
+                uint8_t tx = (uint8_t)(x0 + (w - tw) / 2u);
+                uint8_t ty = has_extra ? (uint8_t)(y0 + 4u) : (uint8_t)(y0 + (h - 16u) / 2u);
+                if (has_extra) {
+                    uint8_t ew = (uint8_t)(slen(extra) * 6u);
+                    uint8_t ex = (uint8_t)(x0 + (w - ew) / 2u);
+                    uint8_t ey = (uint8_t)(y0 + 27u);
+                    iw_round_box_behind_text(x0, y0, w, h, iw_anim_color[k],
+                                             tx, ty, tw, 16u, ex, ey, ew, 8u);
+                } else {
+                    iw_round_box_behind_text(x0, y0, w, h, iw_anim_color[k],
+                                             tx, ty, tw, 16u, tx, (uint8_t)(ty + 16u), 0u, 0u);
+                }
             }
             iw_cell_anim[k] = iw_anim_color[k];
         }
