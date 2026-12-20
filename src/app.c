@@ -486,6 +486,9 @@ static void charge_pass(void)
 static void ui_fill(void)
 {
     uint8_t k;
+    static uint32_t XD progress_at;
+    static uint8_t XD progress_cache[NPORTS], progress_valid;
+    uint32_t now_ms;
     ui.run = run; ui.volt = settings.volt; ui.iset = settings.cur; ui.vin = sin.vin; ui.tgt = cin.tgt; ui.alarm = alarm_ui == STOP_VLIM ? STOP_VLIM : STOP_NONE;      /* the others are screens of their own */
     ui.blink = (uint8_t)((hal_ms() >> 9) & 1);
     ui.tphase = (uint8_t)(((hal_ms() >> 10) & 3) == 3);
@@ -527,9 +530,7 @@ static void ui_fill(void)
         }
     }
     {
-        static uint32_t XD progress_at;
-        static uint8_t XD progress_cache[NPORTS], progress_valid;
-        uint32_t now_ms = hal_ms();
+        now_ms = hal_ms();
         if (!progress_valid || (uint32_t)(now_ms - progress_at) >= 250u) {
             progress_at = now_ms;
             progress_valid = 1;
