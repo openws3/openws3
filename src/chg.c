@@ -133,7 +133,7 @@ static void gate(uint16_t d0)
 static uint8_t to_probe(void) { p_reset(&W, IN->iset[K]); return PS_PROBE; }
 static uint8_t to_rest(void)  { W.t_rest = 0; W.duty = 0; W.v_rest = W.v; return PS_REST; }
 static uint8_t to_wait(void)  { W.duty = 0; return PS_WAIT; }
-static uint8_t to_bleed(void) { W.duty = 0; W.v_rest = W.v; W.t_bleed = W.drop = 0; return PS_BLEED; }
+static uint8_t to_bleed(void) { W.duty = 0; W.v_rest = W.v; W.v_sum = 0; W.t_bleed = W.drop = 0; return PS_BLEED; }
 
 /* returns 1 if the cell is inside the FULL window used at probe/rest time */
 static uint8_t in_full_window(void) { return W.v >= IN->tgt - WIN_LO && W.v < IN->tgt + WIN_HI; }
