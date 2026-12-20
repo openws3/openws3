@@ -191,6 +191,7 @@ static uint32_t XD iw_anim_run_at;
 static uint16_t XD iw_anim_color[NPORTS];
 static uint8_t XD iw_anim_run;
 static uint16_t XD iw_cell_anim[NPORTS];
+static uint8_t XD iw_has_extra[NPORTS];
 static char XD iw_text[NPORTS][10];
 static char XD iw_extra[NPORTS][10];
 
@@ -309,6 +310,7 @@ void ui_inertia_init(uint8_t page)
         iw_cell_anim[k] = 0xFFFFu;
         iw_text[k][0] = 0;
         iw_extra[k][0] = 0;
+        iw_has_extra[k] = 0xFFu;
     }
     lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, 0x0000u);
 }
@@ -444,6 +446,11 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
                 else { extra[n++] = (char)('0' + ir / 10u); extra[n++] = (char)('0' + ir % 10u); }
             }
             extra[n] = 0;
+        }
+
+        if (iw_has_extra[k] != has_extra) {
+            iw_text[k][0] = iw_extra[k][0] = (char)0xFF;
+            iw_has_extra[k] = has_extra;
         }
 
         if (iw_kind[k] != kind) {
