@@ -40,7 +40,7 @@ typedef struct {
     uint16_t duty;               /* PWM compare, 0..PWM_PERIOD */
     uint8_t  sw;                 /* switch pin: 0 = charge path, 1 = bleed path */
     uint16_t v, i;               /* filtered readings: port voltage (vu), current (iu) */
-    uint16_t v_rest;             /* REST / BLEED: the voltage it started from */
+    uint16_t v_rest, v_sum;      /* REST / BLEED: resting voltage and measurement accumulator */
     uint8_t  t_bleed, drop;      /* BLEED: passes so far; how far the bleed load pulls the reading below the resting voltage (vu) */
     uint8_t  ir_mohm;            /* last bleed-load resistance estimate; 0xFF until measured */
     uint8_t  iset;               /* working current setting */
@@ -241,22 +241,42 @@ static uint8_t st_full(void)
 
 static uint8_t st_bleed(void)
 {
+    uint16_t v_loaded;
+    uint32_t r;
     W.duty = 0;
     if (W.v >= V_FAULT) return go_fault();
-    /* the load pulls the reading below the cell's own voltage by the series drop, and the cell springs back when it ends: measure
-       the drop once the reading has settled and end the bleed when the cell itself is down to the target, so the rest test finds
-       it in the window and does not bleed again */
+
+    /* Measure in three stages: average the unloaded voltage, let the bleed load settle,
+       then average the loaded voltage. This avoids deriving IR from a single transition
+       sample. Eight control passes per stage are about 36 ms each. */
     if (W.t_bleed < T_BLEED_SETTLE) {
-        if (++W.t_bleed == T_BLEED_SETTLE && W.v_rest > W.v) {
-            uint32_t r;
-            W.drop = W.v_rest - W.v > 255 ? 255 : (uint8_t)(W.v_rest - W.v);
-            r = (18000UL * W.drop) / W.v;
+        W.v_sum += W.v;
+        if (++W.t_bleed == T_BLEED_SETTLE) {
+            W.v_rest = W.v_sum >> 3;
+            W.v_sum = 0;
+        }
+        return PS_BLEED;                            /* baseline stage: bleed switch remains off */
+    }
+
+    W.sw = 1;                                       /* bleeding: switch high, PWM off */
+    if (W.t_bleed < 2u * T_BLEED_SETTLE) {
+        W.t_bleed++;                                /* allow the loaded reading to settle */
+        return PS_BLEED;
+    }
+    if (W.t_bleed < 3u * T_BLEED_SETTLE) {
+        W.v_sum += W.v;
+        if (++W.t_bleed == 3u * T_BLEED_SETTLE) {
+            v_loaded = W.v_sum >> 3;
+            W.drop = W.v_rest > v_loaded ? (uint8_t)(W.v_rest - v_loaded > 255u ? 255u : W.v_rest - v_loaded) : 0;
+            r = v_loaded ? (18000UL * W.drop) / v_loaded : 0;
             W.ir_mohm = r > 99u ? 99u : (uint8_t)r;
         }
-    } else if (W.v + W.drop <= IN->tgt) {
-        return to_rest();
+        return PS_BLEED;
     }
-    W.sw = 1;                                       /* bleeding: switch high, PWM off */
+
+    /* The cell springs back when the load ends: stop when its estimated resting voltage
+       is at the target, so the following rest test does not start another bleed. */
+    if (W.v + W.drop <= IN->tgt) return to_rest();
     return PS_BLEED;
 }
 
