@@ -31,6 +31,8 @@ void ui_message(uint8_t role, const char *title, const char *line2, const char *
 void ui_message_big(const char *big);     /* only the big line of the message on the screen, again (a number that changes) */
 void ui_inertia_init(uint8_t page);                 /* Inertia WhoopStor custom display */
 void ui_inertia_step(const ui_state_t *s, uint8_t page);
+void ui_menu_init(void);
+void ui_menu_step(uint8_t selected, uint8_t values);
 void ui_main_init(void);                  /* draws the frame; elements fill in over the next calls (also when ps changes) */
 void ui_main_step(const ui_state_t *s);   /* refresh one element: the main screen, or with ps set the port settings mode on it */
 
