@@ -191,7 +191,8 @@ static uint32_t XD iw_anim_run_at;
 static uint16_t XD iw_anim_color[NPORTS];
 static uint8_t XD iw_anim_run;
 static uint16_t XD iw_cell_anim[NPORTS];
-static char XD iw_text[NPORTS][6];
+static char XD iw_text[NPORTS][10];
+static char XD iw_extra[NPORTS][10];
 
 #define IW_PANEL_GREY 0x1082u
 
@@ -307,6 +308,7 @@ void ui_inertia_init(uint8_t page)
         iw_kind[k] = 0xFF;
         iw_cell_anim[k] = 0xFFFFu;
         iw_text[k][0] = 0;
+        iw_extra[k][0] = 0;
         iw_extra[k][0] = 0;
     }
     lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, 0x0000u);
