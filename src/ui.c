@@ -488,13 +488,13 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
                 /* The background helper deliberately protects the text rectangles.
                    Refill those rectangles with the new colour, then redraw both
                    lines immediately so no pixels retain the previous fade colour. */
-                lcd_fill(tx, ty, tw, 16u, iw_anim_color[k]);
+                /* lcd_text writes each pixel directly to its final colour. Do not clear
+                   the text rectangle first: that makes the lettering visibly flash. */
                 lcd_text(tx, ty, v, 1, 2, IW_WHITE, iw_anim_color[k]);
                 if (has_extra) {
                     uint8_t ew = (uint8_t)(slen(extra) * 6u);
                     uint8_t ex = (uint8_t)(x0 + (w - ew) / 2u);
                     uint8_t ey = (uint8_t)(y0 + 27u);
-                    lcd_fill(ex, ey, ew, 8u, iw_anim_color[k]);
                     lcd_text(ex, ey, extra, 1, 1, IW_WHITE, iw_anim_color[k]);
                 }
             }
