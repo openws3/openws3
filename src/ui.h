@@ -11,7 +11,7 @@ typedef struct {
     uint8_t  state[NPORTS];               /* PS_* */
     uint16_t v[NPORTS], i[NPORTS];        /* filtered readings: vu / iu */
     uint8_t progress[NPORTS];             /* progress towards the selected target voltage, not state of charge */
-    uint8_t ir_mohm[NPORTS];              /* estimated cell + contact series resistance; 0xFF until measured */
+    uint16_t ir_mohm[NPORTS];             /* estimated cell + contact series resistance; 0xFFFF until measured */
     uint8_t charge_progress, cell_resistance;
     uint8_t present;                      /* raw ADC battery-presence mask */
     uint8_t  alarm;                       /* STOP_* reason shown in the input-voltage box, 0 = none */
