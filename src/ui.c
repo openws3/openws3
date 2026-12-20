@@ -249,7 +249,7 @@ void ui_menu_step(uint8_t selected, uint8_t values)
         if (!redraw) continue;
         bg = k == selected ? IW_GREEN : IW_PANEL_GREY;
         fg = k == selected ? IW_BLACK : IW_WHITE;
-        iw_round_box(1, y, 158, 19, bg);
+        iw_round_box(1, y, 158, 18, bg);
         lcd_text(10, (uint8_t)(y + 6), LABELS[k], 1, 1, fg, bg);
         lcd_text(134, (uint8_t)(y + 6), on ? "ON" : "OFF", 1, 1, fg, bg);
     }
