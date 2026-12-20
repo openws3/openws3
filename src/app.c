@@ -308,7 +308,13 @@ static void mode_result(uint8_t a, void (*open)(void), void (*leave)(void))
 
 static void diag_open(void) { show(1); }
 
-static void menu_key(uint8_t ev)  { if (menu_event(ev) == MA_EXIT) { menu_leave(); buzz_play(PAT_KEY); } }
+static void menu_key(uint8_t ev)
+{
+    uint8_t result = menu_event(ev);
+    buzz_sounds(settings.button_sound, settings.complete_sound);
+    if (result == MA_EXIT) menu_leave();
+    if (result == MA_EXIT || result == MA_CHANGED) buzz_play(PAT_KEY);
+}
 
 /* the port settings mode on the main screen: drawn over it, saved when it closes */
 static void ports_enter(void) { portset_open(run); screen = SCR_PORTS; ui_main_init(); }
