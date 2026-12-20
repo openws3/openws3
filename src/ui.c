@@ -424,7 +424,8 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
         else if (s->state[k] == PS_IDLE && s->v[k] < V_DEAD) kind = 0;
         else kind = 1;
 
-        v[0] = extra[0] = 0;
+        v[0] = v[1] = v[2] = v[3] = v[4] = v[5] = v[6] = v[7] = v[8] = v[9] = 0;
+        extra[0] = extra[1] = extra[2] = extra[3] = extra[4] = extra[5] = extra[6] = extra[7] = extra[8] = extra[9] = 0;
         if (kind == 1 || kind == 2 || (kind == 3 && s->v[k] >= V_DEAD))
             fmt_v2(v, mv);
         has_voltage = v[0] != 0;
@@ -484,7 +485,7 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
                 } else {
                     lcd_fill((uint8_t)(x0 + 2), (uint8_t)(y0 + 3), (uint8_t)(w - 4), (uint8_t)(h - 6), bg);
                 }
-                scopy(iw_text[k], v);
+                { uint8_t z; for (z = 0; z < 10; z++) iw_text[k][z] = v[z]; }
             }
             if (changed_extra) {
                 if (extra[0]) {
@@ -493,7 +494,7 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
                 } else {
                     lcd_fill((uint8_t)(x0 + 1), (uint8_t)(y0 + 25u), (uint8_t)(w - 2), 8, bg);
                 }
-                scopy(iw_extra[k], extra);
+                { uint8_t z; for (z = 0; z < 10; z++) iw_extra[k][z] = extra[z]; }
             }
         }
 
