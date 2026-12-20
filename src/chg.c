@@ -241,7 +241,7 @@ static uint8_t st_full(void)
 
 static uint8_t st_bleed(void)
 {
-    uint16_t v_loaded;
+    uint16_t v_loaded, delta;
     uint32_t r;
     W.duty = 0;
     if (W.v >= V_FAULT) return go_fault();
@@ -267,7 +267,8 @@ static uint8_t st_bleed(void)
         W.v_sum += W.v;
         if (++W.t_bleed == 3u * T_BLEED_SETTLE) {
             v_loaded = W.v_sum >> 3;
-            W.drop = W.v_rest > v_loaded ? (uint8_t)(W.v_rest - v_loaded > 255u ? 255u : W.v_rest - v_loaded) : 0;
+            delta = W.v_rest > v_loaded ? (uint16_t)(W.v_rest - v_loaded) : 0u;
+            W.drop = delta > 255u ? 255u : (uint8_t)delta;
             r = v_loaded ? (18000UL * W.drop) / v_loaded : 0;
             W.ir_mohm = r > 99u ? 99u : (uint8_t)r;
         }
