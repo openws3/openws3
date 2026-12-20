@@ -41,8 +41,9 @@ typedef struct {
     uint8_t  sw;                 /* switch pin: 0 = charge path, 1 = bleed path */
     uint16_t v, i;               /* filtered readings: port voltage (vu), current (iu) */
     uint16_t v_rest, v_sum;      /* REST / BLEED: resting voltage and measurement accumulator */
-    uint8_t  t_bleed, drop;      /* BLEED: passes so far; how far the bleed load pulls the reading below the resting voltage (vu) */
-    uint8_t  ir_mohm;            /* last bleed-load resistance estimate; 0xFF until measured */
+    uint8_t  t_bleed;             /* BLEED: passes so far */
+    uint16_t drop;              /* BLEED: voltage drop under load (vu) */
+    uint16_t ir_mohm;           /* last bleed-load resistance estimate; 0xFFFF until measured */
     uint8_t  iset;               /* working current setting */
     uint8_t  ramp, ramp_div;     /* soft start: in the ramp, and passes until its next step */
     uint16_t t_tail, t_open, t_rest, t_full, t_probe, t_gone;    /* passes each condition has held, see the T_* defines */
@@ -77,7 +78,7 @@ void chg_init(void)
 {
     uint8_t k;
     chg_abort();                                       /* everything to the idle state */
-    for (k = 0; k < NPORTS; k++) { P[k].v = P[k].i = 0; P[k].net = 0; P[k].est = 0; P[k].v_start = 0; P[k].ir_mohm = 0xFFu; }     /* the filters and the counters start from zero */
+    for (k = 0; k < NPORTS; k++) { P[k].v = P[k].i = 0; P[k].net = 0; P[k].est = 0; P[k].v_start = 0; P[k].ir_mohm = 0xFFFFu; }     /* the filters and the counters start from zero */
 }
 
 void chg_abort(void)
@@ -268,9 +269,9 @@ static uint8_t st_bleed(void)
         if (++W.t_bleed == 3u * T_BLEED_SETTLE) {
             v_loaded = W.v_sum >> 3;
             delta = W.v_rest > v_loaded ? (uint16_t)(W.v_rest - v_loaded) : 0u;
-            W.drop = delta > 255u ? 255u : (uint8_t)delta;
+            W.drop = delta;
             r = v_loaded ? (18000UL * W.drop) / v_loaded : 0;
-            W.ir_mohm = r > 99u ? 99u : (uint8_t)r;
+            W.ir_mohm = r > 999u ? 999u : (uint16_t)r;
         }
         return PS_BLEED;
     }
@@ -300,19 +301,19 @@ static void one_port(const chg_in_t XD *in, uint8_t k, uint8_t XD *ev)
     if (!in->run) {
         W.v = in->v_now[k];  /* idle display and battery detection use the latest ADC reading */
         p_reset(&W, in->iset[k]);
-        if (W.v < V_DEAD) { W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFu; W.v_start = 0; }
+        if (W.v < V_DEAD) { W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFFFu; W.v_start = 0; }
         return;
     }
     if (!in->en[k]) {
         p_reset(&W, in->iset[k]);
-        if (in->v_now[k] < V_DEAD) { W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFu; W.v_start = 0; }
+        if (in->v_now[k] < V_DEAD) { W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFFFu; W.v_start = 0; }
         return;
     }
 
     /* cell present? (1.00 V).  Removal clears everything including a latched fault. */
     if (W.v < V_DEAD) {
-        if (W.st != PS_IDLE && ++W.t_gone >= T_REMOVED) { p_reset(&W, in->iset[k]); W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFu; W.v_start = 0; }
-        else if (W.st == PS_IDLE) { W.iset = in->iset[k]; W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFu; W.v_start = 0; }
+        if (W.st != PS_IDLE && ++W.t_gone >= T_REMOVED) { p_reset(&W, in->iset[k]); W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFFFu; W.v_start = 0; }
+        else if (W.st == PS_IDLE) { W.iset = in->iset[k]; W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFFFu; W.v_start = 0; }
         W.duty = 0; W.sw = 0;
         return;
     }
