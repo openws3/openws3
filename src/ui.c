@@ -307,6 +307,7 @@ void ui_inertia_init(uint8_t page)
         iw_kind[k] = 0xFF;
         iw_cell_anim[k] = 0xFFFFu;
         iw_text[k][0] = 0;
+        iw_extra[k][0] = 0;
     }
     lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, 0x0000u);
 }
@@ -413,7 +414,9 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
         uint8_t w = col == 0 ? 53 : col == 1 ? 52 : 53;
         uint8_t h = row ? 40 : 39;
         uint8_t kind;
-        static char XD v[8];
+        static char XD v[10];
+        static char XD extra[10];
+        uint8_t has_voltage, has_extra;
         uint16_t mv = cal_port_mv(s->v[k]);
 
         if (!s->run) kind = 3;
@@ -421,10 +424,25 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
         else if (s->state[k] == PS_IDLE && s->v[k] < V_DEAD) kind = 0;
         else kind = 1;
 
-        v[0] = 0;
-        v[1] = v[2] = v[3] = v[4] = v[5] = 0;
+        v[0] = extra[0] = 0;
         if (kind == 1 || kind == 2 || (kind == 3 && s->v[k] >= V_DEAD))
             fmt_v2(v, mv);
+        has_voltage = v[0] != 0;
+        has_extra = (uint8_t)(has_voltage && (s->charge_progress || s->cell_resistance));
+        if (has_extra) {
+            uint8_t n = 0;
+            if (s->charge_progress) {
+                n = fmt_u(extra, s->progress[k]);
+                extra[n++] = '%';
+            }
+            if (s->cell_resistance) {
+                uint8_t ir = s->ir_mohm[k];
+                extra[n++] = 'I'; extra[n++] = 'R';
+                if (ir == 0xFFu) { extra[n++] = '-'; extra[n++] = '-'; }
+                else { extra[n++] = (char)('0' + ir / 10u); extra[n++] = (char)('0' + ir % 10u); }
+            }
+            extra[n] = 0;
+        }
 
         if (iw_kind[k] != kind) {
             uint16_t bg = kind == 1 ? iw_anim_color[k] : kind == 2 ? IW_GREEN : IW_BLACK;
@@ -432,43 +450,51 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
             iw_kind[k] = kind;
             iw_cell_anim[k] = kind == 1 ? iw_anim_color[k] : 0xFFFFu;
                 iw_text[k][0] = (char)0xFF;
+                iw_extra[k][0] = (char)0xFF;
         }
 
         if (kind == 1 && iw_cell_anim[k] != iw_anim_color[k]) {
-            uint8_t tw = (uint8_t)(slen(v) * 6);
-            uint8_t tx = (uint8_t)(x0 + (w - tw) / 2);
-            uint8_t ty = (uint8_t)(y0 + (h - 16) / 2);
-
-            iw_round_box_behind_text(x0, y0, w, h, iw_anim_color[k],
-                                     tx, ty, tw, 16);
-            lcd_text(tx, ty, v, 1, 2, IW_WHITE, iw_anim_color[k]);
-
+            if (has_extra) {
+                iw_round_box(x0, y0, w, h, iw_anim_color[k]);
+                iw_text[k][0] = iw_extra[k][0] = (char)0xFF;
+            } else {
+                uint8_t tw = (uint8_t)(slen(v) * 6);
+                uint8_t tx = (uint8_t)(x0 + (w - tw) / 2);
+                uint8_t ty = (uint8_t)(y0 + (h - 16) / 2);
+                iw_round_box_behind_text(x0, y0, w, h, iw_anim_color[k], tx, ty, tw, 16);
+                lcd_text(tx, ty, v, 1, 2, IW_WHITE, iw_anim_color[k]);
+                iw_text[k][0] = (char)0xFF;
+            }
             iw_cell_anim[k] = iw_anim_color[k];
         }
 
-        if (iw_text[k][0] != v[0] || iw_text[k][1] != v[1] ||
-            iw_text[k][2] != v[2] || iw_text[k][3] != v[3] ||
-            iw_text[k][4] != v[4] || iw_text[k][5] != v[5]) {
-
+        {
             uint16_t bg = kind == 1 ? iw_anim_color[k] : kind == 2 ? IW_GREEN : IW_BLACK;
             uint16_t fg = kind == 3 ? 0x4A69u : kind == 2 ? IW_BLACK : IW_WHITE;
-
-
-            if (v[0]) {
-                uint8_t tw = (uint8_t)(slen(v) * 6);
-                lcd_text((uint8_t)(x0 + (w - tw) / 2),
-                         (uint8_t)(y0 + (h - 16) / 2),
-                         v, 1, 2, fg, bg);
-            } else {
-                lcd_fill((uint8_t)(x0 + (w - 30) / 2),
-                         (uint8_t)(y0 + (h - 16) / 2),
-                         30, 16, bg);
+            uint8_t changed_v = 0, changed_extra = 0, j;
+            for (j = 0; j < 9; j++) {
+                if (iw_text[k][j] != v[j]) changed_v = 1;
+                if (iw_extra[k][j] != extra[j]) changed_extra = 1;
             }
-
-            scopy(iw_text[k], v);
-            if (!v[0])
-                iw_text[k][1] = iw_text[k][2] = iw_text[k][3] =
-                iw_text[k][4] = iw_text[k][5] = 0;
+            if (changed_v) {
+                if (v[0]) {
+                    uint8_t tw = (uint8_t)(slen(v) * 6);
+                    uint8_t ty = has_extra ? (uint8_t)(y0 + 4u) : (uint8_t)(y0 + (h - 16) / 2);
+                    lcd_text((uint8_t)(x0 + (w - tw) / 2), ty, v, 1, 2, fg, bg);
+                } else {
+                    lcd_fill((uint8_t)(x0 + 2), (uint8_t)(y0 + 3), (uint8_t)(w - 4), (uint8_t)(h - 6), bg);
+                }
+                scopy(iw_text[k], v);
+            }
+            if (changed_extra) {
+                if (extra[0]) {
+                    uint8_t tw = (uint8_t)(slen(extra) * 6);
+                    lcd_text((uint8_t)(x0 + (w - tw) / 2), (uint8_t)(y0 + 27u), extra, 1, 1, fg, bg);
+                } else {
+                    lcd_fill((uint8_t)(x0 + 1), (uint8_t)(y0 + 25u), (uint8_t)(w - 2), 8, bg);
+                }
+                scopy(iw_extra[k], extra);
+            }
         }
 
     }
