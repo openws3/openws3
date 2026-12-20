@@ -203,6 +203,7 @@ static void show(uint8_t s)
 {
     screen = s; text_row = 0;
     if (s == SCR_DEV) ui_message(R_BAD, "DEV MODE", "HOLD BOTH KEYS TO EXIT", 0, 0);
+    else if (s == SCR_MENU) ui_menu_init();
     else ui_text_enter();
 }
 
@@ -234,7 +235,7 @@ static uint8_t set_item(uint8_t item, uint8_t v)
     case 1: if (cfg_valid_vmin(v) != v) return 0; settings.vmin = v; break;
     case 2: if (v > 1) return 0; settings.vcut = v; break;
     case 3: if (cfg_valid_lmode(v) != v) return 0; settings.lmode = v; break;
-    case 4: if (v > 1) return 0; settings.sound = v; break;
+    case 4: if (v > 1) return 0; settings.button_sound = settings.complete_sound = v; break;
     case 5: if (cfg_valid_theme(v) != v) return 0; settings.theme = v; break;
     case 6: if (v > 1) return 0; settings.usb_off = v; break;
     default: return 0;
@@ -409,11 +410,11 @@ static void mode_pass(void)
         portset_context(run);
         if (portset_pass() == MA_EXIT) ports_leave();
     } else if (screen && screen != SCR_DEV) {
-        buzz_enable(settings.sound);
+        buzz_sounds(settings.button_sound, settings.complete_sound);
         if (settings.usb_off) hal_profile(0);        /* DISABLE USB POWER takes effect at once; turning it off again waits for the next start */
         if (settings.theme != th_get()) { th_set(settings.theme); show(screen); }   /* repaint the menu in the new colours */
         apply_limits();
-        menu_context(run);
+
     }
 }
 
