@@ -526,24 +526,34 @@ static void ui_fill(void)
                 ui.present |= bit;
         }
     }
+    {
+        static uint32_t XD progress_at;
+        static uint8_t XD progress_cache[NPORTS], progress_valid;
+        uint32_t now_ms = hal_ms();
+        if (!progress_valid || (uint32_t)(now_ms - progress_at) >= 250u) {
+            progress_at = now_ms;
+            progress_valid = 1;
+            for (k = 0; k < NPORTS; k++) {
+                uint16_t start_v = cout.v_start[k], now_v = cout.v[k], target = cin.tgt;
+                uint32_t n, d;
+                if (!start_v) progress_cache[k] = 0;
+                else if (start_v == target) progress_cache[k] = 100;
+                else if (start_v < target) {
+                    if (now_v <= start_v) progress_cache[k] = 0;
+                    else if (now_v >= target) progress_cache[k] = 100;
+                    else { n = (uint32_t)(now_v - start_v) * 100u; d = target - start_v; progress_cache[k] = (uint8_t)(n / d); }
+                } else {
+                    if (now_v >= start_v) progress_cache[k] = 0;
+                    else if (now_v <= target) progress_cache[k] = 100;
+                    else { n = (uint32_t)(start_v - now_v) * 100u; d = start_v - target; progress_cache[k] = (uint8_t)(n / d); }
+                }
+            }
+        }
+    }
     for (k = 0; k < NPORTS; k++) {
         ui.state[k] = cout.state[k]; ui.v[k] = cout.v[k]; ui.i[k] = cout.i[k]; ui.parked[k] = (uint8_t)(cout.held[k] == 2);
         ui.ir_mohm[k] = cout.ir_mohm[k];
-        {
-            uint16_t start = cout.v_start[k], nowv = cout.v[k], target = cin.tgt;
-            uint32_t n, d;
-            if (!start) ui.progress[k] = 0;
-            else if (start == target) ui.progress[k] = 100;
-            else if (start < target) {
-                if (nowv <= start) ui.progress[k] = 0;
-                else if (nowv >= target) ui.progress[k] = 100;
-                else { n = (uint32_t)(nowv - start) * 100u; d = target - start; ui.progress[k] = (uint8_t)(n / d); }
-            } else {
-                if (nowv >= start) ui.progress[k] = 0;
-                else if (nowv <= target) ui.progress[k] = 100;
-                else { n = (uint32_t)(start - nowv) * 100u; d = start - target; ui.progress[k] = (uint8_t)(n / d); }
-            }
-        }
+        ui.progress[k] = progress_cache[k];
         ui.set[k] = portset_get(k); ui.want[k] = cin.iset[k];
         ui.mah[k] = chg_mah(cout.net[k]);
     }
