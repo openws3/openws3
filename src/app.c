@@ -130,7 +130,7 @@ void app_boot(void)
 
     cfg_load();                                      /* flash reads are safe before anything is powered */
     th_set(settings.theme); apply_limits();
-    input_reset(); buzz_reset(); buzz_enable(settings.sound);
+    input_reset(); buzz_reset(); buzz_sounds(settings.button_sound, settings.complete_sound);
 
     tctx.out = &cout; tctx.in = &cin; tctx.sup = &sout; tctx.rail_duty = &rail_duty;
     tctx.screen = &screen; tctx.run = &run; tctx.rail_hold = &rail_hold; tctx.strap = &strap;
@@ -239,7 +239,7 @@ static uint8_t set_item(uint8_t item, uint8_t v)
     case 6: if (v > 1) return 0; settings.usb_off = v; break;
     default: return 0;
     }
-    buzz_enable(settings.sound);
+    buzz_sounds(settings.button_sound, settings.complete_sound);
     if (settings.usb_off) hal_profile(0);
     if (settings.theme != th_get()) { th_set(settings.theme); ui_main_init(); }
     apply_limits();
@@ -283,7 +283,8 @@ static void usb_service(void)
 
 static void menu_enter(void)
 {
-    menu_open(run);
+    menu_open();
+    ui_menu_init();
     show(SCR_MENU);
 }
 
@@ -306,7 +307,7 @@ static void mode_result(uint8_t a, void (*open)(void), void (*leave)(void))
 
 static void diag_open(void) { show(1); }
 
-static void menu_key(uint8_t ev)  { mode_result(menu_event(ev), diag_open, menu_leave); }
+static void menu_key(uint8_t ev)  { if (menu_event(ev) == MA_EXIT) { menu_leave(); buzz_play(PAT_KEY); } }
 
 /* the port settings mode on the main screen: drawn over it, saved when it closes */
 static void ports_enter(void) { portset_open(run); screen = SCR_PORTS; ui_main_init(); }
@@ -317,7 +318,7 @@ static void ports_key(uint8_t ev) { mode_result(portset_event(ev), 0, ports_leav
 static void handle_buttons(void)
 {
     uint8_t ev;
-    input_style(screen ? IS_NAV : IS_MAIN);
+    input_style(screen == SCR_MENU ? IS_MAIN : screen ? IS_NAV : IS_MAIN);
     while ((ev = input_get()) != EV_NONE) {
         if (screen == SCR_DEV) { if (ev == EV_BACK) dev_leave(); continue; }     /* the buttons are only watched (page 3) */
         if (screen == SCR_MENU) { menu_key(ev); continue; }
@@ -332,7 +333,7 @@ static void handle_buttons(void)
             if (ev == EV_OK) { menu_enter(); buzz_play(PAT_KEY); }
             continue;
         }
-        /* Inertia two-page controls.  A both-button hold still opens per-port settings. */
+        /* Inertia controls: short chord opens per-port settings; long chord opens the four-option menu. */
         switch (ev) {
         case EV_B1:
             if (!run) { settings.cur = cal_ma_step_up(settings.cur); buzz_play(PAT_KEY); save_later(); }
@@ -351,8 +352,8 @@ static void handle_buttons(void)
             ui_inertia_init(iw_page);
             buzz_play(PAT_KEY);
             break;
-        case EV_OK: menu_enter(); buzz_play(PAT_KEY); break;
-        case EV_BACK: ports_enter(); buzz_play(PAT_KEY); break;
+        case EV_OK: ports_enter(); buzz_play(PAT_KEY); break;
+        case EV_BACK: menu_enter(); buzz_play(PAT_KEY); break;
         }
         continue;
     }
@@ -556,10 +557,7 @@ static void display_pass(void)
         if (++text_row == DBG_ROWS) text_row = 0;
         cond_forget();
     } else if (screen == SCR_MENU) {
-        static const char * XD t;
-        t = menu_text(text_row);
-        ui_text_row(text_row, t, t[0] == '>' ? th(R_GOOD) : t[0] == '*' ? th(R_WARN) : text_row == 0 ? th(R_INFO) : text_row == MENU_ROWS - 1 ? th(R_DIM) : th(R_TEXT));
-        if (++text_row == MENU_ROWS) text_row = 0;
+        ui_menu_step(menu_selected(), menu_values());
         cond_forget();
     } else if (cond && screen == 0) {
         cond_show(cond);                             /* the screen of the condition replaces the main screen */
