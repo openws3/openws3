@@ -223,6 +223,40 @@ static void iw_settings_panel(uint8_t right, const char *value, uint16_t color)
     iw_settings_text(right, value);
 }
 
+/* Four-panel Inertia settings menu.  The cache avoids repainting unchanged panels. */
+static uint8_t XD iw_menu_selected = 0xFFu;
+static uint8_t XD iw_menu_values = 0xFFu;
+
+void ui_menu_init(void)
+{
+    iw_menu_selected = 0xFFu;
+    iw_menu_values = 0xFFu;
+    lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, IW_BLACK);
+}
+
+void ui_menu_step(uint8_t selected, uint8_t values)
+{
+    static const CODE char *const LABELS[4] = {
+        "BUTTON SOUNDS", "CHARGE COMPLETE", "CHARGE PROGRESS", "CELL RESISTANCE"
+    };
+    uint8_t k;
+    for (k = 0; k < 4; k++) {
+        uint8_t on = (uint8_t)((values >> k) & 1u);
+        uint8_t y = (uint8_t)(1u + 19u * k);
+        uint8_t redraw = (uint8_t)(iw_menu_selected != selected || iw_menu_values == 0xFFu ||
+                                   ((iw_menu_values ^ values) & (1u << k)));
+        uint16_t bg, fg;
+        if (!redraw) continue;
+        bg = k == selected ? IW_GREEN : IW_PANEL_GREY;
+        fg = k == selected ? IW_BLACK : IW_WHITE;
+        iw_round_box(1, y, 158, 19, bg);
+        lcd_text(10, (uint8_t)(y + 6), LABELS[k], 1, 1, fg, bg);
+        lcd_text(134, (uint8_t)(y + 6), on ? "ON" : "OFF", 1, 1, fg, bg);
+    }
+    iw_menu_selected = selected;
+    iw_menu_values = values;
+}
+
 static void iw_settings_outline(uint8_t right, uint16_t color)
 {
     uint8_t x = right ? 81 : 1;
