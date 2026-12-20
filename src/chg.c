@@ -42,6 +42,7 @@ typedef struct {
     uint16_t v, i;               /* filtered readings: port voltage (vu), current (iu) */
     uint16_t v_rest;             /* REST / BLEED: the voltage it started from */
     uint8_t  t_bleed, drop;      /* BLEED: passes so far; how far the bleed load pulls the reading below the resting voltage (vu) */
+    uint8_t  ir_mohm;            /* last bleed-load resistance estimate; 0xFF until measured */
     uint8_t  iset;               /* working current setting */
     uint8_t  ramp, ramp_div;     /* soft start: in the ramp, and passes until its next step */
     uint16_t t_tail, t_open, t_rest, t_full, t_probe, t_gone;    /* passes each condition has held, see the T_* defines */
@@ -76,7 +77,7 @@ void chg_init(void)
 {
     uint8_t k;
     chg_abort();                                       /* everything to the idle state */
-    for (k = 0; k < NPORTS; k++) { P[k].v = P[k].i = 0; P[k].net = 0; P[k].est = 0; P[k].v_start = 0; }     /* the filters and the counters start from zero */
+    for (k = 0; k < NPORTS; k++) { P[k].v = P[k].i = 0; P[k].net = 0; P[k].est = 0; P[k].v_start = 0; P[k].ir_mohm = 0xFFu; }     /* the filters and the counters start from zero */
 }
 
 void chg_abort(void)
@@ -246,7 +247,12 @@ static uint8_t st_bleed(void)
        the drop once the reading has settled and end the bleed when the cell itself is down to the target, so the rest test finds
        it in the window and does not bleed again */
     if (W.t_bleed < T_BLEED_SETTLE) {
-        if (++W.t_bleed == T_BLEED_SETTLE && W.v_rest > W.v) W.drop = W.v_rest - W.v > 255 ? 255 : (uint8_t)(W.v_rest - W.v);
+        if (++W.t_bleed == T_BLEED_SETTLE && W.v_rest > W.v) {
+            uint32_t r;
+            W.drop = W.v_rest - W.v > 255 ? 255 : (uint8_t)(W.v_rest - W.v);
+            r = (18000UL * W.drop) / W.v;
+            W.ir_mohm = r > 99u ? 99u : (uint8_t)r;
+        }
     } else if (W.v + W.drop <= IN->tgt) {
         return to_rest();
     }
@@ -273,15 +279,15 @@ static void one_port(const chg_in_t XD *in, uint8_t k, uint8_t XD *ev)
     if (!in->run) {
         W.v = in->v_now[k];  /* idle display and battery detection use the latest ADC reading */
         p_reset(&W, in->iset[k]);
-        if (W.v < V_DEAD) W.drop = W.t_bleed = 0;
+        if (W.v < V_DEAD) { W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFu; }
         return;
     }
     if (!in->en[k]) { p_reset(&W, in->iset[k]); return; }
 
     /* cell present? (1.00 V).  Removal clears everything including a latched fault. */
     if (W.v < V_DEAD) {
-        if (W.st != PS_IDLE && ++W.t_gone >= T_REMOVED) { p_reset(&W, in->iset[k]); W.drop = W.t_bleed = 0; }
-        else if (W.st == PS_IDLE) { W.iset = in->iset[k]; W.drop = W.t_bleed = 0; }
+        if (W.st != PS_IDLE && ++W.t_gone >= T_REMOVED) { p_reset(&W, in->iset[k]); W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFu; }
+        else if (W.st == PS_IDLE) { W.iset = in->iset[k]; W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFu; }
         W.duty = 0; W.sw = 0;
         return;
     }
@@ -315,13 +321,8 @@ static void tally(void) REENT
 
 static void publish(chg_out_t XD *out, uint8_t k) REENT
 {
-    uint32_t r;
     out->net[k] = W.net; out->est[k] = W.est; out->v_start[k] = W.v_start;
-    out->ir_mohm[k] = 0xFFu;
-    if (W.t_bleed >= T_BLEED_SETTLE && W.v && W.drop) {
-        r = (18000UL * W.drop) / W.v;
-        out->ir_mohm[k] = r > 99u ? 99u : (uint8_t)r;
-    }
+    out->ir_mohm[k] = W.ir_mohm;
 }
 
 /* a feeder is the highest port voltage; every port counts, a disabled one too: its cell is connected all the same */
