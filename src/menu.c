@@ -15,7 +15,7 @@ uint8_t menu_values(void)
 }
 uint8_t menu_event(uint8_t ev)
 {
-    uint8_t *v = 0;
+    uint8_t XD *v = 0;
     if (ev == EV_B2) {
         selected = (uint8_t)((selected + 1u) & 3u);
         return MA_CHANGED;
