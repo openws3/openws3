@@ -279,15 +279,15 @@ static void one_port(const chg_in_t XD *in, uint8_t k, uint8_t XD *ev)
     if (!in->run) {
         W.v = in->v_now[k];  /* idle display and battery detection use the latest ADC reading */
         p_reset(&W, in->iset[k]);
-        if (W.v < V_DEAD) { W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFu; }
+        if (W.v < V_DEAD) { W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFu; W.v_start = 0; }
         return;
     }
     if (!in->en[k]) { p_reset(&W, in->iset[k]); return; }
 
     /* cell present? (1.00 V).  Removal clears everything including a latched fault. */
     if (W.v < V_DEAD) {
-        if (W.st != PS_IDLE && ++W.t_gone >= T_REMOVED) { p_reset(&W, in->iset[k]); W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFu; }
-        else if (W.st == PS_IDLE) { W.iset = in->iset[k]; W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFu; }
+        if (W.st != PS_IDLE && ++W.t_gone >= T_REMOVED) { p_reset(&W, in->iset[k]); W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFu; W.v_start = 0; }
+        else if (W.st == PS_IDLE) { W.iset = in->iset[k]; W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFu; W.v_start = 0; }
         W.duty = 0; W.sw = 0;
         return;
     }
