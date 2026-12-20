@@ -63,7 +63,7 @@ Same header (bytes 0–7, byte 3 = 2, head / tail sequence in bytes 2 / 63). Eve
 | 42, 43 / 44, 45 | the rail setpoint and the cell target voltage of the chosen target, vu |
 | 46 | stack bytes never used since boot (internal RAM; the margin left at the deepest point so far) |
 | 47 | pre-release: the beta number of the firmware release (`src/version.h`), 0 for a final release or firmware that predates it |
-| 48–50 | settings: SOUND (1 = on), THEME (0..3), DISABLE USB POWER (1 = yes) |
+| 48–50 | settings: BUTTON SOUNDS (1 = on), THEME (0..3), DISABLE USB POWER (1 = yes) |
 | 51 | some port is charging or bleeding (global enable) |
 | 52–56 | supervisor: stop reason (waiting condition: 1 input low, 2 VCC low, 3 rail out of range), reserved (0), fatal condition (0 none, 0x10 VCC over 5.0 V, 0x11 rail overvoltage, 0x12 no rail), rail alarm (stop reason 3), fan |
 | 57–60 | build id: the first 8 hex digits of the git commit the firmware was built from, 32 bit (the page is not sent in developer mode; use byte 10 of page 1 there) |
