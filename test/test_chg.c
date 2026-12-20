@@ -456,10 +456,11 @@ static void t_bleed_series(void)
         CHECK(b.out.state[0] == PS_FULL);
         CHECK(ocv(&b.cell[0]) > 3.78 && ocv(&b.cell[0]) < 3.87);
         if (n == 0) CHECK(b.out.ir_mohm[0] >= 30 && b.out.ir_mohm[0] <= 70);
-        else if (n == 1) CHECK(b.out.ir_mohm[0] >= 75 && b.out.ir_mohm[0] <= 99);
-        else CHECK(b.out.ir_mohm[0] == 99);       /* display caps at 99 mOhm */
+        else if (n == 1) CHECK(b.out.ir_mohm[0] >= 75 && b.out.ir_mohm[0] <= 125);
+        else if (n == 2) CHECK(b.out.ir_mohm[0] >= 200 && b.out.ir_mohm[0] <= 300);
+        else CHECK(b.out.ir_mohm[0] >= 400 && b.out.ir_mohm[0] <= 600);
         b.present[0] = 0; run(&b, 20);
-        CHECK(b.out.ir_mohm[0] == 0xFFu);          /* a removed cell clears the old reading */
+        CHECK(b.out.ir_mohm[0] == 0xFFFFu);         /* a removed cell clears the old reading */
     }
 }
 
