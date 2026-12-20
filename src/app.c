@@ -496,6 +496,8 @@ static void ui_fill(void)
     ui.view = view;
     ui.slot = (uint8_t)((uint16_t)(hal_ms() >> 10) % 12);            /* 12 = 2 x 3 x 2: a tile with 2, 3 or 4 items gives each the same turns */
     ui.usb_off = settings.usb_off;
+    ui.charge_progress = settings.charge_progress;
+    ui.cell_resistance = settings.cell_resistance;
     ui.ps = screen != SCR_PORTS ? 0 : portset_editing() ? 2 : 1; ui.sel = portset_port(); ui.locked = portset_locked();
     {
         static uint16_t XD peak[NPORTS];
@@ -529,6 +531,22 @@ static void ui_fill(void)
     }
     for (k = 0; k < NPORTS; k++) {
         ui.state[k] = cout.state[k]; ui.v[k] = cout.v[k]; ui.i[k] = cout.i[k]; ui.parked[k] = (uint8_t)(cout.held[k] == 2);
+        ui.ir_mohm[k] = cout.ir_mohm[k];
+        {
+            uint16_t start = cout.v_start[k], nowv = cout.v[k], target = cin.tgt;
+            uint32_t n, d;
+            if (!start) ui.progress[k] = 0;
+            else if (start == target) ui.progress[k] = 100;
+            else if (start < target) {
+                if (nowv <= start) ui.progress[k] = 0;
+                else if (nowv >= target) ui.progress[k] = 100;
+                else { n = (uint32_t)(nowv - start) * 100u; d = target - start; ui.progress[k] = (uint8_t)(n / d); }
+            } else {
+                if (nowv >= start) ui.progress[k] = 0;
+                else if (nowv <= target) ui.progress[k] = 100;
+                else { n = (uint32_t)(start - nowv) * 100u; d = start - target; ui.progress[k] = (uint8_t)(n / d); }
+            }
+        }
         ui.set[k] = portset_get(k); ui.want[k] = cin.iset[k];
         ui.mah[k] = chg_mah(cout.net[k]);
     }
