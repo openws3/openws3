@@ -273,14 +273,15 @@ static void one_port(const chg_in_t XD *in, uint8_t k, uint8_t XD *ev)
     if (!in->run) {
         W.v = in->v_now[k];  /* idle display and battery detection use the latest ADC reading */
         p_reset(&W, in->iset[k]);
+        if (W.v < V_DEAD) W.drop = W.t_bleed = 0;
         return;
     }
     if (!in->en[k]) { p_reset(&W, in->iset[k]); return; }
 
     /* cell present? (1.00 V).  Removal clears everything including a latched fault. */
     if (W.v < V_DEAD) {
-        if (W.st != PS_IDLE && ++W.t_gone >= T_REMOVED) p_reset(&W, in->iset[k]);
-        else if (W.st == PS_IDLE) W.iset = in->iset[k];
+        if (W.st != PS_IDLE && ++W.t_gone >= T_REMOVED) { p_reset(&W, in->iset[k]); W.drop = W.t_bleed = 0; }
+        else if (W.st == PS_IDLE) { W.iset = in->iset[k]; W.drop = W.t_bleed = 0; }
         W.duty = 0; W.sw = 0;
         return;
     }
@@ -314,7 +315,13 @@ static void tally(void) REENT
 
 static void publish(chg_out_t XD *out, uint8_t k) REENT
 {
+    uint32_t r;
     out->net[k] = W.net; out->est[k] = W.est; out->v_start[k] = W.v_start;
+    out->ir_mohm[k] = 0xFFu;
+    if (W.t_bleed >= T_BLEED_SETTLE && W.v && W.drop) {
+        r = (18000UL * W.drop) / W.v;
+        out->ir_mohm[k] = r > 99u ? 99u : (uint8_t)r;
+    }
 }
 
 /* a feeder is the highest port voltage; every port counts, a disabled one too: its cell is connected all the same */
