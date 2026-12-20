@@ -7,17 +7,20 @@
 #include "board.h"
 
 #define CFG_ADDR     0x0000           /* the start of the EEPROM area: units flashed with a small one (2 KB) work too */
-#define CFG_LAYOUT   0xB5             /* change it whenever cfg_t changes: an old page then loads the defaults */
+#define CFG_LAYOUT   0xB6             /* B5 is migrated, preserving existing user settings */
 
 typedef struct {
     uint8_t cur;                      /* charge current, iu: 21..91 (0.3..1.3 A) */
     uint8_t volt;                     /* target voltage, sup.h VOLT_* */
-    uint8_t sound;                    /* 1 = beeps on */
+    uint8_t button_sound;             /* 1 = button press beeps */
     uint8_t theme;                    /* theme.h TH_* */
     uint8_t ilim, vmin, vcut, lmode;  /* input limits, limits.h lim_cfg_t */
     uint8_t ch_cur[NPORTS];           /* a current per port, 0 = the global one */
     uint8_t ch_off;                   /* bit k set: port k sits the run out */
     uint8_t usb_off;                  /* 1 = DISABLE USB POWER: the input bypass (P5.3) is never turned on, see hal_profile */
+    uint8_t complete_sound;           /* 1 = beep when a port finishes */
+    uint8_t charge_progress;          /* 1 = show progress to selected target */
+    uint8_t cell_resistance;           /* 1 = show per-port resistance estimate */
 } cfg_t;
 
 extern cfg_t XD settings;
