@@ -122,12 +122,13 @@ void lcd_fill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color)
 void lcd_bitmap(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t stride, const CODE uint8_t *data, uint16_t fg)
 {
     uint8_t row, col, start;
-    for (row = 0; row < h; row++) {
+    const CODE uint8_t *line = data;
+    for (row = 0; row < h; row++, line += stride) {
         col = 0;
         while (col < w) {
-            while (col < w && !(data[(uint16_t)row * stride + col / 8] & (0x80u >> (col & 7)))) col++;
+            while (col < w && !(line[col >> 3] & (0x80u >> (col & 7)))) col++;
             start = col;
-            while (col < w && (data[(uint16_t)row * stride + col / 8] & (0x80u >> (col & 7)))) col++;
+            while (col < w && (line[col >> 3] & (0x80u >> (col & 7)))) col++;
             if (col > start)
                 lcd_fill((uint8_t)(x + start), (uint8_t)(y + row), (uint8_t)(col - start), 1, fg);
         }
