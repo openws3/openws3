@@ -543,22 +543,23 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
 
     if (iw_idle) {
         uint8_t battery_mask = s->present;
+        uint8_t any_battery = battery_mask != 0;
 
+        /* Clear the banner area only when its state changes.  Cell animation
+         * can redraw over this area, so paint the banner last on every step. */
         if (iw_banner != (uint8_t)(battery_mask + 1)) {
-            uint8_t any_battery = battery_mask != 0;
             lcd_fill(0, 27, LCD_PX_W, 25, IW_BLACK);
-
-            if (any_battery) {
-                iw_round_box(31, 27, 98, 25, IW_GREEN);
-                lcd_text(35, 32, "HOLD START/STOP", 1, 1, IW_BLACK, IW_GREEN);
-                lcd_text(53, 41, "TO CHARGE", 1, 1, IW_BLACK, IW_GREEN);
-            } else {
-                iw_round_box(31, 27, 98, 25, IW_PINK);
-                lcd_text(44, 32, "NO BATTERIES", 1, 1, IW_WHITE, IW_PINK);
-                lcd_text(56, 40, "DETECTED", 1, 1, IW_WHITE, IW_PINK);
-            }
-
             iw_banner = (uint8_t)(battery_mask + 1);
+        }
+
+        if (any_battery) {
+            iw_round_box(31, 27, 98, 25, IW_GREEN);
+            lcd_text(35, 32, "HOLD START/STOP", 1, 1, IW_BLACK, IW_GREEN);
+            lcd_text(53, 41, "TO CHARGE", 1, 1, IW_BLACK, IW_GREEN);
+        } else {
+            iw_round_box(31, 27, 98, 25, IW_PINK);
+            lcd_text(44, 32, "NO BATTERIES", 1, 1, IW_WHITE, IW_PINK);
+            lcd_text(56, 40, "DETECTED", 1, 1, IW_WHITE, IW_PINK);
         }
     }
 }
