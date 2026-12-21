@@ -44,6 +44,8 @@ typedef struct {
     uint8_t  t_bleed;             /* BLEED: passes so far */
     uint16_t drop;              /* BLEED: voltage drop under load (vu) */
     uint16_t ir_mohm;           /* last bleed-load resistance estimate; 0xFFFF until measured */
+    uint16_t ir_sum, ir_base;   /* independent IR test accumulators */
+    uint8_t  ir_phase, ir_count;
     uint8_t  iset;               /* working current setting */
     uint8_t  ramp, ramp_div;     /* soft start: in the ramp, and passes until its next step */
     uint16_t t_tail, t_open, t_rest, t_full, t_probe, t_gone;    /* passes each condition has held, see the T_* defines */
@@ -62,6 +64,7 @@ static const chg_in_t XD *IN;
 static uint8_t XD K;
 static uint8_t XD *EV;
 static uint8_t XD feeder;      /* a cell is far above the rail setpoint */
+static uint8_t XD ir_active, ir_initialized;
 
 static void p_reset(port_t XD *p, uint8_t iset)
 {
@@ -78,13 +81,22 @@ void chg_init(void)
 {
     uint8_t k;
     chg_abort();                                       /* everything to the idle state */
-    for (k = 0; k < NPORTS; k++) { P[k].v = P[k].i = 0; P[k].net = 0; P[k].est = 0; P[k].v_start = 0; P[k].ir_mohm = 0xFFFFu; }     /* the filters and the counters start from zero */
+    for (k = 0; k < NPORTS; k++) {
+        P[k].v = P[k].i = 0; P[k].net = 0; P[k].est = 0; P[k].v_start = 0;
+        if (!ir_initialized) P[k].ir_mohm = 0xFFFFu;
+    }
+    ir_initialized = 1;                               /* a new charge run must not discard a valid IR reading */
 }
 
 void chg_abort(void)
 {
     uint8_t k;
-    for (k = 0; k < NPORTS; k++) p_reset(&P[k], 0);    /* keeps the filtered v, i */
+    for (k = 0; k < NPORTS; k++) {
+        p_reset(&P[k], 0);                             /* keeps the filtered v, i and last IR */
+        P[k].ir_phase = P[k].ir_count = 0;
+        P[k].ir_sum = P[k].ir_base = 0;
+    }
+    ir_active = 0xFFu;
     feeder = 0;
 }
 
@@ -335,6 +347,60 @@ static void one_port(const chg_in_t XD *in, uint8_t k, uint8_t XD *ev)
     }
 }
 
+/* Independent IR check. Only one port is tested at a time. Its PWM is held at zero while the
+   18 ohm bleed is applied; the other ports and the shared charge enable are left alone. */
+static void ir_measure_pass(const chg_in_t XD *in, uint8_t k)
+{
+    uint16_t loaded, delta;
+    uint32_t r;
+
+    if (in->v_now[k] < V_DEAD) {
+        p_reset(&W, in->iset[k]);
+        W.ir_mohm = 0xFFFFu;
+        W.ir_phase = W.ir_count = 0;
+        W.ir_sum = W.ir_base = 0;
+        ir_active = 0xFFu;
+        return;
+    }
+
+    /* Keep the same filtered voltage/current streams as the charge controller. */
+    W.v = (uint16_t)((W.v + 3u * in->v_now[k]) >> 2);
+    W.v = (uint16_t)((W.v + 3u * in->v_now[k]) >> 2);
+    W.i = (uint16_t)((W.i + (uint32_t)in->i_now[k]) >> 1);
+    W.want = W.up = 0;
+    W.sw = 0;
+
+    if (W.ir_phase == 1) {                            /* unloaded baseline: 8 x 4.5 ms */
+        W.ir_sum += W.v;
+        if (++W.ir_count >= T_BLEED_SETTLE) {
+            W.ir_base = W.ir_sum >> 3;
+            W.ir_sum = 0;
+            W.ir_count = 0;
+            W.ir_phase = 2;
+        }
+    } else if (W.ir_phase == 2) {                     /* apply load and allow it to settle */
+        W.sw = 1;
+        if (++W.ir_count >= T_BLEED_SETTLE) {
+            W.ir_count = 0;
+            W.ir_sum = 0;
+            W.ir_phase = 3;
+        }
+    } else if (W.ir_phase == 3) {                     /* loaded average */
+        W.sw = 1;
+        W.ir_sum += W.v;
+        if (++W.ir_count >= T_BLEED_SETTLE) {
+            loaded = W.ir_sum >> 3;
+            delta = W.ir_base > loaded ? (uint16_t)(W.ir_base - loaded) : 0u;
+            r = loaded ? (18000UL * delta) / loaded : 0;
+            W.ir_mohm = r > 999u ? 999u : (uint16_t)r;
+            W.ir_phase = W.ir_count = 0;
+            W.ir_sum = W.ir_base = 0;
+            W.sw = 0;
+            ir_active = 0xFFu;
+        }
+    }
+}
+
 /* the counters of chg_out_t, once a pass while running: a port with no cell starts again */
 static void tally(void) REENT
 {
@@ -369,10 +435,29 @@ void chg_pass(const chg_in_t XD *in, chg_out_t XD *out)
     for (k = 0; k < NPORTS; k++) {
         out->event[k] = CE_NONE;
         W = P[k];
-        one_port(in, k, &out->event[k]);
-        if (in->run) tally();
-        P[k] = W;
-        out->duty[k] = W.duty;
+        {
+            uint8_t ir_override = 0;
+            if (ir_active == k) {
+                ir_measure_pass(in, k);
+                ir_override = 1;
+            } else {
+                one_port(in, k, &out->event[k]);
+                if (in->ir_enable && ir_active == 0xFFu &&
+                    W.ir_mohm == 0xFFFFu &&
+                    in->v_now[k] >= V_DEAD && in->v_now[k] < V_FAULT &&
+                    W.st != PS_BLEED && W.st != PS_FAULT) {
+                    ir_active = k;
+                    W.ir_phase = 1;
+                    W.ir_count = 0;
+                    W.ir_sum = W.ir_base = 0;
+                    ir_measure_pass(in, k);
+                    ir_override = 1;
+                }
+            }
+            if (in->run && !ir_override) tally();
+            P[k] = W;
+            out->duty[k] = ir_override ? 0 : W.duty;
+        }
         out->sw[k] = W.sw;
         out->state[k] = W.st;
         out->want[k] = W.want;
