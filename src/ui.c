@@ -313,17 +313,7 @@ void ui_menu_step(uint8_t selected, uint8_t values)
 
 static void iw_settings_outline(uint8_t right, uint16_t color)
 {
-    uint8_t x = right ? 81 : 1;
-    uint8_t y = 1;
-    uint8_t w = 78;
-    uint8_t h = 78;
-
-    lcd_fill(x + 2, y, w - 4, 1, color);
-    lcd_fill(x + 1, y + 1, w - 2, 1, color);
-    lcd_fill(x, y + 2, 1, h - 4, color);
-    lcd_fill(x + w - 1, y + 2, 1, h - 4, color);
-    lcd_fill(x + 1, y + h - 2, w - 2, 1, color);
-    lcd_fill(x + 2, y + h - 1, w - 4, 1, color);
+    iw_round_outline(right ? 81u : 1u, 1u, 78u, 78u, color);
 }
 
 static void iw_anim_update(uint8_t k, uint32_t now)
