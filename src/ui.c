@@ -324,7 +324,7 @@ void ui_inertia_init(uint8_t page)
 
 void ui_inertia_step(const ui_state_t *s, uint8_t page)
 {
-    uint8_t k;
+    uint8_t k, banner_dirty = 0;
     static char XD t[8];
     if (iw_page != page) ui_inertia_init(page);
     if (page == 1) {
@@ -492,8 +492,8 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
                 lcd_text(tx, ty, v, 1, 2, IW_WHITE, iw_anim_color[k]);
                 if (extra[0]) {
                     uint8_t ew = (uint8_t)(slen(extra) * 6u);
-                    lcd_text_transparent((uint8_t)(x0 + (w - ew) / 2u), (uint8_t)(y0 + 27u),
-                                         extra, 1, 1, IW_WHITE);
+                    lcd_text_transparent_bg((uint8_t)(x0 + (w - ew) / 2u), (uint8_t)(y0 + 27u),
+                                            extra, 1, 1, iw_anim_color[k]);
                 }
             }
             iw_cell_anim[k] = iw_anim_color[k];
@@ -508,6 +508,7 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
                 if (iw_extra[k][j] != extra[j]) changed_extra = 1;
             }
             if (changed_v) {
+                if (iw_idle) banner_dirty = 1;
                 if (v[0]) {
                     uint8_t tw = (uint8_t)(slen(v) * 6);
                     uint8_t ty = has_extra ? (uint8_t)(y0 + 6u) : (uint8_t)(y0 + (h - 16) / 2);
@@ -518,6 +519,7 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
                 { uint8_t z; for (z = 0; z < 10; z++) iw_text[k][z] = v[z]; }
             }
             if (changed_extra) {
+                if (iw_idle) banner_dirty = 1;
                 if (iw_extra[k][0] && (uint8_t)iw_extra[k][0] != 0xFFu) {
                     uint8_t old_w = (uint8_t)(slen(iw_extra[k]) * 6u);
                     lcd_text_transparent((uint8_t)(x0 + (w - old_w) / 2u),
@@ -542,7 +544,7 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
         /* The idle screen has no cell animation underneath the banner.
          * Draw it only when battery presence changes; repeated full text
          * redraws were making the popup appear to flicker. */
-        if (iw_banner != (uint8_t)(battery_mask + 1)) {
+        if (iw_banner != (uint8_t)(battery_mask + 1) || banner_dirty) {
             lcd_fill(0, 27, LCD_PX_W, 25, IW_BLACK);
             iw_banner = (uint8_t)(battery_mask + 1);
 
