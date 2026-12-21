@@ -163,25 +163,12 @@ static uint8_t show(char XD *was, uint16_t XD *was_fg, uint8_t max, uint8_t x, u
     return 1;
 }
 
-static uint8_t put(uint8_t e, uint8_t x, uint8_t y, uint8_t sy, uint16_t fg, uint16_t bg, const char *s)
-{
-    return show(shown[e], &shown_fg[e], 7, x, y, 1, sy, fg, bg, s);
-}
-
 /* The big line is drawn again in place, only the characters that changed: clearing it first would flash it. */
 void ui_message_big(const char *big)
 {
     uint8_t n = slen(big);
     if (n != slen(mbig)) { lcd_fill(0, 42, LCD_PX_W, 16, th(R_BG)); mbig[0] = 0; }     /* another length: all of it */
     show(mbig, &mbig_fg, 7, (uint8_t)((LCD_PX_W - n * 12) / 2), 42, 2, 2, th(R_WARN), th(R_BG), big);
-}
-
-/* the same for a coloured square (a dot, a frame): true when it has to be drawn, in colour c */
-static uint8_t changed(uint8_t e, uint16_t c)
-{
-    if (shown[e][0] && shown_fg[e] == c) return 0;
-    shown[e][0] = 1; shown_fg[e] = c;
-    return 1;
 }
 
 /* Inertia WhoopStor: compact two-page display.  The charger/control path is unchanged. */
