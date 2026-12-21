@@ -462,9 +462,7 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
                 scopy(extra, ((ticker_now / 2000u) & 1u) ? ir_text : progress);
             else if (s->charge_progress) scopy(extra, progress);
             else scopy(extra, ir_text);
-            n = slen(extra);
-            while (n < 5u) extra[n++] = ' ';
-            extra[n] = 0;
+            extra[5] = 0;
         }
 
         if (iw_has_extra[k] != has_extra) {
@@ -498,9 +496,11 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
                 }
                 /* Redraw directly onto the protected background: no blank frame. */
                 lcd_text(tx, ty, v, 1, 2, IW_WHITE, iw_anim_color[k]);
-                if (extra[0])
-                    lcd_text((uint8_t)(x0 + (w - 30u) / 2u), (uint8_t)(y0 + 27u),
+                if (extra[0]) {
+                    uint8_t ew = (uint8_t)(slen(extra) * 6u);
+                    lcd_text((uint8_t)(x0 + (w - ew) / 2u), (uint8_t)(y0 + 27u),
                              extra, 1, 1, IW_WHITE, iw_anim_color[k]);
+                }
             }
             iw_cell_anim[k] = iw_anim_color[k];
         }
@@ -524,11 +524,15 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
                 { uint8_t z; for (z = 0; z < 10; z++) iw_text[k][z] = v[z]; }
             }
             if (changed_extra) {
+                if (iw_extra[k][0] && (uint8_t)iw_extra[k][0] != 0xFFu) {
+                    uint8_t old_w = (uint8_t)(slen(iw_extra[k]) * 6u);
+                    lcd_text((uint8_t)(x0 + (w - old_w) / 2u),
+                             (uint8_t)(y0 + 27u), iw_extra[k], 1, 1, bg, bg);
+                }
                 if (extra[0]) {
-                    lcd_text((uint8_t)(x0 + (w - 30u) / 2u),
+                    uint8_t new_w = (uint8_t)(slen(extra) * 6u);
+                    lcd_text((uint8_t)(x0 + (w - new_w) / 2u),
                              (uint8_t)(y0 + 27u), extra, 1, 1, fg, bg);
-                } else {
-                    lcd_fill((uint8_t)(x0 + 1), (uint8_t)(y0 + 27u), (uint8_t)(w - 2), 8, bg);
                 }
                 { uint8_t z; for (z = 0; z < 10; z++) iw_extra[k][z] = extra[z]; }
             }
