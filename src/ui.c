@@ -537,7 +537,6 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
 
     }
     }
-    }
 
     if (iw_idle) {
         uint8_t battery_mask = s->present;
