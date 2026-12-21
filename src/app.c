@@ -194,7 +194,7 @@ static uint8_t start_run(void)
 
     if (!any_battery) return 0;
 
-    run = 1; stop_reason = 0; chg_init(); lim_reset();
+    run = 1; stop_reason = 0; chg_start(); lim_reset();
     return 1;
 }
 
