@@ -197,7 +197,6 @@ static uint8_t XD iw_anim_run;
 static uint16_t XD iw_cell_anim[NPORTS];
 static uint8_t XD iw_has_extra[NPORTS];
 static char XD iw_text[NPORTS][10];
-static char XD iw_progress[NPORTS][10];
 static char XD iw_extra[NPORTS][10];
 
 #define IW_PANEL_GREY 0x1082u
@@ -318,7 +317,6 @@ void ui_inertia_init(uint8_t page)
         iw_kind[k] = 0xFF;
         iw_cell_anim[k] = 0xFFFFu;
         iw_text[k][0] = 0;
-        iw_progress[k][0] = 0;
         iw_extra[k][0] = 0;
         iw_has_extra[k] = 0xFFu;
     }
@@ -420,6 +418,8 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
             iw_anim_color[k] = IW_PINK;
     }
 
+    {
+    uint32_t ticker_now = hal_ms();
     for (k = 0; k < NPORTS; k++) {
         uint8_t col = k % 3, row = k / 3;
         uint8_t x0 = col == 0 ? 0 : col == 1 ? 54 : 107;
@@ -429,6 +429,7 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
         uint8_t kind;
         static char XD v[10];
         static char XD progress[10];
+        static char XD ir_text[10];
         static char XD extra[10];
         uint8_t has_voltage, has_extra;
         uint16_t mv = cal_port_mv(s->v[k]);
@@ -439,29 +440,36 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
         else kind = 1;
 
         v[0] = v[1] = v[2] = v[3] = v[4] = v[5] = v[6] = v[7] = v[8] = v[9] = 0;
-        progress[0] = progress[1] = progress[2] = progress[3] = progress[4] = progress[5] = progress[6] = progress[7] = progress[8] = progress[9] = 0;
-        extra[0] = extra[1] = extra[2] = extra[3] = extra[4] = extra[5] = extra[6] = extra[7] = extra[8] = extra[9] = 0;
+        progress[0] = ir_text[0] = extra[0] = 0;
         if (kind == 1 || kind == 2 || (kind == 3 && s->v[k] >= V_DEAD))
             fmt_v2(v, mv);
         has_voltage = v[0] != 0;
         has_extra = (uint8_t)(has_voltage && (s->charge_progress || s->cell_resistance));
         if (has_extra) {
+            uint8_t n;
             if (s->charge_progress) {
-                uint8_t n = fmt_u(progress, s->progress[k]);
+                n = fmt_u(progress, s->progress[k]);
                 progress[n++] = '%'; progress[n] = 0;
             }
             if (s->cell_resistance) {
-                uint8_t n = 0;
-                uint16_t ir = s->ir_mohm[k];
-                extra[n++] = 'I'; extra[n++] = 'R';
-                if (ir == 0xFFFFu) { extra[n++] = '-'; extra[n++] = '-'; extra[n++] = '-'; }
-                else { n = (uint8_t)(fmt_u(extra + n, ir) + n); }
-                extra[n] = 0;
+                n = 0;
+                ir_text[n++] = 'I'; ir_text[n++] = 'R';
+                if (s->ir_mohm[k] == 0xFFFFu) {
+                    ir_text[n++] = '-'; ir_text[n++] = '-'; ir_text[n++] = '-';
+                } else n = (uint8_t)(fmt_u(ir_text + n, s->ir_mohm[k]) + n);
+                ir_text[n] = 0;
             }
+            if (s->charge_progress && s->cell_resistance)
+                scopy(extra, ((ticker_now / 2000u) & 1u) ? ir_text : progress);
+            else if (s->charge_progress) scopy(extra, progress);
+            else scopy(extra, ir_text);
+            n = slen(extra);
+            while (n < 5u) extra[n++] = ' ';
+            extra[n] = 0;
         }
 
         if (iw_has_extra[k] != has_extra) {
-            iw_text[k][0] = iw_progress[k][0] = iw_extra[k][0] = (char)0xFF;
+            iw_text[k][0] = iw_extra[k][0] = (char)0xFF;
             iw_has_extra[k] = has_extra;
         }
 
@@ -471,7 +479,6 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
             iw_kind[k] = kind;
             iw_cell_anim[k] = kind == 1 ? iw_anim_color[k] : 0xFFFFu;
                 iw_text[k][0] = (char)0xFF;
-                iw_progress[k][0] = (char)0xFF;
                 iw_extra[k][0] = (char)0xFF;
         }
 
@@ -528,6 +535,7 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
             }
         }
 
+    }
     }
     }
 
