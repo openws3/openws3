@@ -64,7 +64,7 @@ static const chg_in_t XD *IN;
 static uint8_t XD K;
 static uint8_t XD *EV;
 static uint8_t XD feeder;      /* a cell is far above the rail setpoint */
-static uint8_t XD ir_active, ir_initialized;
+static uint8_t XD ir_active;
 
 static void p_reset(port_t XD *p, uint8_t iset)
 {
@@ -83,9 +83,18 @@ void chg_init(void)
     chg_abort();                                       /* everything to the idle state */
     for (k = 0; k < NPORTS; k++) {
         P[k].v = P[k].i = 0; P[k].net = 0; P[k].est = 0; P[k].v_start = 0;
-        if (!ir_initialized) P[k].ir_mohm = 0xFFFFu;
+        P[k].ir_mohm = 0xFFFFu;                       /* power-on: every connected cell gets a fresh test */
     }
-    ir_initialized = 1;                               /* a new charge run must not discard a valid IR reading */
+}
+
+void chg_start(void)
+{
+    uint8_t k;
+    chg_abort();
+    for (k = 0; k < NPORTS; k++) {
+        P[k].v = P[k].i = 0;
+        P[k].net = 0; P[k].est = 0; P[k].v_start = 0;
+    }                                               /* reset run counters, retain each cell's IR */
 }
 
 void chg_abort(void)
