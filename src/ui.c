@@ -103,8 +103,7 @@ void ui_splash(void)
     lcd_bitmap((LCD_PX_W - INERTIA_LOGO_W) / 2, 6,
                INERTIA_LOGO_W, INERTIA_LOGO_H, INERTIA_LOGO_STRIDE,
                inertia_logo_bitmap, 0xFFFFu);
-    lcd_fill(48, 60, 64, 1, 0x31A6u);
-    lcd_text(29, 68, "VIFLY WHOOPSTOR 3", 1, 1, 0xFFFFu, 0x0000u);
+    lcd_text(35, 68, "Firmware: V0.2.0", 1, 1, 0xFFFFu, 0x0000u);
 }
 
 static char XD mbig[8];                              /* the big line of the message on the screen, and its colour */
