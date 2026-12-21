@@ -102,7 +102,7 @@ void ui_splash(void)
     lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, 0x0000u);
     lcd_bitmap((LCD_PX_W - INERTIA_LOGO_W) / 2, 6,
                INERTIA_LOGO_W, INERTIA_LOGO_H, INERTIA_LOGO_STRIDE,
-               inertia_logo_bitmap, 0xFFFFu);
+               inertia_logo_bitmap, 0x07F1u);
     lcd_text(35, 68, "Firmware: V0.2.0", 1, 1, 0xFFFFu, 0x0000u);
 }
 
