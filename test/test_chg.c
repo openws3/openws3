@@ -464,6 +464,32 @@ static void t_bleed_series(void)
     }
 }
 
+/* The independent IR check runs with the charger idle, and on one port while another keeps charging. */
+static void t_ir_independent(void)
+{
+    bench_t b;
+
+    bench_init(&b, 0, 21);
+    b.in.run = 0; b.in.ir_enable = 1;
+    attach(&b, 0, 3.90, 400, 0.10);
+    run(&b, 40);
+    CHECK(b.out.ir_mohm[0] >= 75 && b.out.ir_mohm[0] <= 125);
+    CHECK(b.out.state[0] == PS_IDLE && b.out.duty[0] == 0 && b.out.sw[0] == 0);
+
+    bench_init(&b, 0, 21);
+    b.in.ir_enable = 1;
+    attach(&b, 0, 3.70, 400, 0.10);
+    attach(&b, 1, 3.55, 400, 0.10);
+    run(&b, 10);
+    CHECK(b.out.state[1] == PS_CHARGE && b.out.duty[1] > 0); /* port 2 keeps charging during port 1's test */
+    run(&b, 30);
+    CHECK(b.out.ir_mohm[0] >= 75 && b.out.ir_mohm[0] <= 125);
+    CHECK(b.out.state[1] == PS_CHARGE || b.out.state[1] == PS_PROBE);
+    CHECK(b.out.duty[0] == 0 || b.out.state[0] == PS_CHARGE);
+    b.present[0] = 0; run(&b, 10);
+    CHECK(b.out.ir_mohm[0] == 0xFFFFu);
+}
+
 /* the net counter against what the model's cell really took (coulombs): 873600 = 1 mAh */
 static void t_counters(void)
 {
@@ -560,6 +586,6 @@ static void t_feeders(void)
 
 int main(void)
 {
-    t_sup(); t_idle_and_probe(); t_cc(); t_classify(); t_full_charge(); t_faults(); t_cut(); t_independent(); t_gate(); t_pulled(); t_per_port(); t_storage(); t_full_hold(); t_bleed(); t_bleed_series(); t_counters(); t_counters_bleed(); t_net_cap(); t_mah(); t_feeders();
+    t_sup(); t_idle_and_probe(); t_cc(); t_classify(); t_full_charge(); t_faults(); t_cut(); t_independent(); t_gate(); t_pulled(); t_per_port(); t_storage(); t_full_hold(); t_bleed(); t_bleed_series(); t_ir_independent(); t_counters(); t_counters_bleed(); t_net_cap(); t_mah(); t_feeders();
     return check_report("chg");
 }
