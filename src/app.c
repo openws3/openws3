@@ -158,7 +158,7 @@ void app_boot(void)
     lcd_init();
     ui_splash();
     buzz_play(PAT_BOOT);
-    hal_delay_ms(1000);
+    hal_delay_ms(2000);
 
     sup_reset();
 
