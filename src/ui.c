@@ -324,7 +324,7 @@ void ui_inertia_init(uint8_t page)
 
 void ui_inertia_step(const ui_state_t *s, uint8_t page)
 {
-    uint8_t k, banner_dirty = 0;
+    uint8_t k;
     static char XD t[8];
     if (iw_page != page) ui_inertia_init(page);
     if (page == 1) {
@@ -515,24 +515,24 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
                 if (iw_extra[k][j] != extra[j]) changed_extra = 1;
             }
             if (changed_v) {
-                if (iw_idle) banner_dirty = 1;
                 if (v[0]) {
                     uint8_t tw = (uint8_t)(slen(v) * 6);
                     uint8_t ty = has_extra ? (uint8_t)(y0 + 6u) : (uint8_t)(y0 + (h - 16) / 2);
-                    lcd_text((uint8_t)(x0 + (w - tw) / 2), ty, v, 1, 2, fg, bg);
-                } else {
+                    /* The idle banner owns y=27..51; do not draw the lower-row voltage over it. */
+                    if (!(iw_idle && row && ty < 52u))
+                        lcd_text((uint8_t)(x0 + (w - tw) / 2), ty, v, 1, 2, fg, bg);
+                } else if (!(iw_idle && row)) {
                     lcd_fill((uint8_t)(x0 + 2), (uint8_t)(y0 + 3), (uint8_t)(w - 4), (uint8_t)(h - 6), bg);
                 }
                 { uint8_t z; for (z = 0; z < 10; z++) iw_text[k][z] = v[z]; }
             }
             if (changed_extra) {
-                if (iw_idle) banner_dirty = 1;
                 if (iw_extra[k][0] && (uint8_t)iw_extra[k][0] != 0xFFu) {
                     uint8_t old_w = (uint8_t)(slen(iw_extra[k]) * 6u);
                     lcd_text_transparent((uint8_t)(x0 + (w - old_w) / 2u),
                                          (uint8_t)(y0 + 27u), iw_extra[k], 1, 1, bg);
                 }
-                if (extra[0]) {
+                if (extra[0] && !(iw_idle && !row)) {
                     uint8_t new_w = (uint8_t)(slen(extra) * 6u);
                     lcd_text_transparent((uint8_t)(x0 + (w - new_w) / 2u),
                                          (uint8_t)(y0 + 27u), extra, 1, 1, fg);
@@ -551,7 +551,7 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
         /* The idle screen has no cell animation underneath the banner.
          * Draw it only when battery presence changes; repeated full text
          * redraws were making the popup appear to flicker. */
-        if (iw_banner != (uint8_t)(battery_mask + 1) || banner_dirty) {
+        if (iw_banner != (uint8_t)(battery_mask + 1)) {
             lcd_fill(0, 27, LCD_PX_W, 25, IW_BLACK);
             iw_banner = (uint8_t)(battery_mask + 1);
 
