@@ -161,7 +161,8 @@ void lcd_text_transparent(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8
     }
 }
 
-/* Repaint only blank glyph pixels, preserving the foreground letters during a background fade. */
+/* Repaint every non-glyph pixel in each 6x8 character cell, including the
+ * spacing column and bottom row, while preserving the foreground strokes. */
 void lcd_text_transparent_bg(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint16_t bg)
 {
     uint8_t col[5], ch, r, i, start, run;
@@ -171,12 +172,12 @@ void lcd_text_transparent_bg(uint8_t x, uint8_t y, const char *s, uint8_t sx, ui
         if (ch >= 'a' && ch <= 'z') ch -= 'a' - 'A';
         if (ch < FONT_FIRST || ch > FONT_LAST) ch = ' ';
         for (i = 0; i < 5; i++) col[i] = font5x7[(uint8_t)(ch - FONT_FIRST) * 5u + i];
-        for (r = 0; r < 7; r++) {
+        for (r = 0; r < 8; r++) {
             i = 0;
-            while (i < 5) {
-                while (i < 5 && ((col[i] >> r) & 1u)) i++;
+            while (i < 6) {
+                while (i < 6 && i < 5 && r < 7 && ((col[i] >> r) & 1u)) i++;
                 start = i;
-                while (i < 5 && !((col[i] >> r) & 1u)) i++;
+                while (i < 6 && !(i < 5 && r < 7 && ((col[i] >> r) & 1u))) i++;
                 run = (uint8_t)(i - start);
                 if (run) lcd_fill((uint8_t)(x + start * sx), (uint8_t)(y + r * sy),
                                   (uint8_t)(run * sx), sy, bg);
