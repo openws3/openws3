@@ -180,13 +180,17 @@ void lcd_text_transparent_bg(uint8_t x, uint8_t y, const char *s, uint8_t sx, ui
         for (i = 0; i < 5u; i++) col[i] = font5x7[(uint8_t)(ch - FONT_FIRST) * 5u + i];
         for (r = 0; r < 8u; r++) {
             i = 0;
-            while (i < 6u && glyph_on(i, r, col)) i++;
-            start = i;
-            while (i < 6u && !glyph_on(i, r, col)) i++;
-            run = (uint8_t)(i - start);
-            if (run)
-                lcd_fill((uint8_t)(x + start * sx), (uint8_t)(y + r * sy),
-                         (uint8_t)(run * sx), sy, bg);
+            while (i < 6u) {
+                /* Skip lit glyph pixels, which must remain untouched. */
+                while (i < 6u && glyph_on(i, r, col)) i++;
+                start = i;
+                /* Repaint this complete run of background pixels. */
+                while (i < 6u && !glyph_on(i, r, col)) i++;
+                run = (uint8_t)(i - start);
+                if (run)
+                    lcd_fill((uint8_t)(x + start * sx), (uint8_t)(y + r * sy),
+                             (uint8_t)(run * sx), sy, bg);
+            }
         }
     }
 }
