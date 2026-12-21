@@ -316,11 +316,12 @@ static void iw_settings_outline(uint8_t right, uint16_t color)
     iw_round_outline(right ? 81u : 1u, 1u, 78u, 78u, color);
 }
 
-static void iw_anim_update(uint8_t k, uint32_t now)
+static void iw_anim_update(uint8_t k, uint16_t elapsed_phase)
 {
-    uint32_t elapsed = now - iw_anim_run_at;
-    uint32_t offset = (uint32_t)k * 267u;
-    uint32_t phase = (elapsed + 1600u - (offset % 1600u)) % 1600u;
+    uint16_t offset = (uint16_t)k * 267u;
+    uint16_t phase = elapsed_phase >= offset ?
+                     (uint16_t)(elapsed_phase - offset) :
+                     (uint16_t)(elapsed_phase + 1600u - offset);
     uint8_t step = (uint8_t)(phase / 25u);
     uint8_t level;
 
@@ -439,12 +440,15 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
             iw_anim_run_at = now;
         }
 
-        for (k = 0; k < NPORTS; k++) {
-            if (s->state[k] != PS_FULL &&
-                !(s->state[k] == PS_IDLE && s->v[k] < V_DEAD))
-                iw_anim_update(k, now);
-            else
-                iw_anim_color[k] = IW_PINK;
+        {
+            uint16_t elapsed_phase = (uint16_t)((now - iw_anim_run_at) % 1600u);
+            for (k = 0; k < NPORTS; k++) {
+                if (s->state[k] != PS_FULL &&
+                    !(s->state[k] == PS_IDLE && s->v[k] < V_DEAD))
+                    iw_anim_update(k, elapsed_phase);
+                else
+                    iw_anim_color[k] = IW_PINK;
+            }
         }
     } else {
         iw_anim_run = 0;
