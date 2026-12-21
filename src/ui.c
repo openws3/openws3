@@ -40,25 +40,6 @@ static void iw_round_box(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t co
     lcd_fill(x + 2, y + h - 1, w - 4, 1, color);
 }
 
-/* Animate the rounded cell background without repainting its voltage text. */
-static void iw_round_box_behind_text(uint8_t x, uint8_t y, uint8_t w, uint8_t h,
-                                     uint16_t color, uint8_t tx, uint8_t ty,
-                                     uint8_t tw, uint8_t th,
-                                     uint8_t ex, uint8_t ey, uint8_t ew, uint8_t eh)
-{
-    lcd_fill(x + 2, y, w - 4, 1, color);
-    lcd_fill(x + 1, y + 1, w - 2, 1, color);
-    lcd_fill(x, y + 2, w, ty - (y + 2), color);
-    lcd_fill(x, ty, tx - x, th, color);
-    lcd_fill(tx + tw, ty, (x + w) - (tx + tw), th, color);
-    lcd_fill(x, ty + th, w, ey - (ty + th), color);
-    lcd_fill(x, ey, ex - x, eh, color);
-    lcd_fill(ex + ew, ey, (x + w) - (ex + ew), eh, color);
-    lcd_fill(x, ey + eh, w, (y + h - 2) - (ey + eh), color);
-    lcd_fill(x + 1, y + h - 2, w - 2, 1, color);
-    lcd_fill(x + 2, y + h - 1, w - 4, 1, color);
-}
-
 /* Only the characters that changed are drawn: at the bus rate a whole row takes ~13 ms, a 1x2 glyph ~1 ms.  diff() finds the span
  * [d_first, d_last) of `s` (n characters) that differs from `was`, what the screen shows; 0 = nothing changed. */
 static uint8_t XD d_first, d_last;
@@ -480,30 +461,21 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
         }
 
         if (kind == 1 && iw_cell_anim[k] != iw_anim_color[k]) {
-            {
-                uint8_t tw = (uint8_t)(slen(v) * 6u);
-                uint8_t tx = (uint8_t)(x0 + (w - tw) / 2u);
-                uint8_t ty = has_extra ? (uint8_t)(y0 + 6u) : (uint8_t)(y0 + (h - 16u) / 2u);
-                /* Preserve only the large voltage.  The ticker's background must
-                 * follow the cell fade too, so repaint it with the cell and then
-                 * draw the ticker glyphs transparently over the new colour. */
-                {
-                    uint8_t ex = tx, ey = (uint8_t)(ty + 16u), ew = 0, eh = 0;
-                    if (extra[0]) {
-                        ew = (uint8_t)(slen(extra) * 6u);
-                        ex = (uint8_t)(x0 + (w - ew) / 2u);
-                        ey = (uint8_t)(y0 + 27u);
-                        eh = 8u;
-                    }
-                    /* Keep both text regions intact; repaint only the ticker's blank glyph pixels. */
-                    iw_round_box_behind_text(x0, y0, w, h, iw_anim_color[k],
-                                             tx, ty, tw, 16u, ex, ey, ew, eh);
-                    lcd_text(tx, ty, v, 1, 2, IW_WHITE, iw_anim_color[k]);
-                    if (extra[0])
-                        lcd_text_transparent_bg(ex, ey, extra, 1, 1, iw_anim_color[k]);
-                }
+            uint8_t tw = (uint8_t)(slen(v) * 6u);
+            uint8_t tx = (uint8_t)(x0 + (w - tw) / 2u);
+            uint8_t ty = has_extra ? (uint8_t)(y0 + 6u) : (uint8_t)(y0 + (h - 16u) / 2u);
+            uint16_t bg = iw_anim_color[k];
+
+            /* Repaint the complete cell, then draw both text lines normally
+             * against this exact background. No preserved or transparent pixels. */
+            iw_round_box(x0, y0, w, h, bg);
+            lcd_text(tx, ty, v, 1, 2, IW_WHITE, bg);
+            if (extra[0]) {
+                uint8_t ew = (uint8_t)(slen(extra) * 6u);
+                uint8_t ex = (uint8_t)(x0 + (w - ew) / 2u);
+                lcd_text(ex, (uint8_t)(y0 + 27u), extra, 1, 1, IW_WHITE, bg);
             }
-            iw_cell_anim[k] = iw_anim_color[k];
+            iw_cell_anim[k] = bg;
         }
 
         {
@@ -527,15 +499,17 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
                 { uint8_t z; for (z = 0; z < 10; z++) iw_text[k][z] = v[z]; }
             }
             if (changed_extra) {
-                if (iw_extra[k][0] && (uint8_t)iw_extra[k][0] != 0xFFu) {
-                    uint8_t old_w = (uint8_t)(slen(iw_extra[k]) * 6u);
-                    lcd_text_transparent((uint8_t)(x0 + (w - old_w) / 2u),
-                                         (uint8_t)(y0 + 27u), iw_extra[k], 1, 1, bg);
-                }
-                if (extra[0] && !(iw_idle && !row)) {
-                    uint8_t new_w = (uint8_t)(slen(extra) * 6u);
-                    lcd_text_transparent((uint8_t)(x0 + (w - new_w) / 2u),
-                                         (uint8_t)(y0 + 27u), extra, 1, 1, fg);
+                /* The ticker owns a fixed 10-pixel strip. Clear the whole strip
+                 * before drawing, so old glyph pixels can never survive a change.
+                 * The upper strip is part of the idle popup and must not be touched. */
+                if (!(iw_idle && !row)) {
+                    lcd_fill((uint8_t)(x0 + 2u), (uint8_t)(y0 + 26u),
+                             (uint8_t)(w - 4u), 10u, bg);
+                    if (extra[0]) {
+                        uint8_t new_w = (uint8_t)(slen(extra) * 6u);
+                        lcd_text((uint8_t)(x0 + (w - new_w) / 2u),
+                                 (uint8_t)(y0 + 27u), extra, 1, 1, fg, bg);
+                    }
                 }
                 { uint8_t z; for (z = 0; z < 10; z++) iw_extra[k][z] = extra[z]; }
             }
