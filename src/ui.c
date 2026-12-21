@@ -48,7 +48,7 @@ static void iw_round_box_behind_text(uint8_t x, uint8_t y, uint8_t w, uint8_t h,
                                      uint16_t color, const char *v, uint8_t vy,
                                      const char *extra, uint8_t ey)
 {
-    uint8_t row, left, right, rx, rw, active;
+    uint8_t row, left, right, rx = 0, rw = 0, active;
     uint8_t vw = (uint8_t)(slen(v) * 6u);
     uint8_t ew = (uint8_t)(slen(extra) * 6u);
 
