@@ -40,6 +40,18 @@ static void iw_round_box(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t co
     lcd_fill(x + 2, y + h - 1, w - 4, 1, color);
 }
 
+/* One-pixel rounded outline for cells with no connected battery. */
+static void iw_round_outline(uint8_t x, uint8_t y, uint8_t w, uint8_t h,
+                             uint16_t color)
+{
+    lcd_fill(x + 2, y, w - 4, 1, color);
+    lcd_fill(x + 1, y + 1, w - 2, 1, color);
+    lcd_fill(x, y + 2, 1, h - 4, color);
+    lcd_fill(x + w - 1, y + 2, 1, h - 4, color);
+    lcd_fill(x + 1, y + h - 2, w - 2, 1, color);
+    lcd_fill(x + 2, y + h - 1, w - 4, 1, color);
+}
+
 /* Animate a cell's background without erasing its text.  Each scanline is
  * painted on either side of the text rectangle; lcd_text_transparent_bg()
  * then updates only the non-glyph pixels inside each text cell.  The lit
@@ -506,6 +518,8 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
         if (iw_kind[k] != kind) {
             uint16_t bg = kind == 1 ? iw_anim_color[k] : kind == 2 ? IW_GREEN : IW_BLACK;
             iw_round_box(x0, y0, w, h, bg);
+            if (kind == 0 || (kind == 3 && s->v[k] < V_DEAD))
+                iw_round_outline(x0, y0, w, h, IW_PANEL_GREY);
             iw_kind[k] = kind;
             iw_cell_anim[k] = kind == 1 ? iw_anim_color[k] : 0xFFFFu;
                 iw_text[k][0] = (char)0xFF;
