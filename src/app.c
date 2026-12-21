@@ -542,7 +542,7 @@ static void ui_fill(void)
                 uint16_t now_v = cout.v[k], target = cin.tgt;
                 uint16_t low = (uint16_t)(3000UL * 4096UL / 4500UL);
                 uint16_t high = sup_target(VOLT_4_35);
-                uint32_t n, d;
+                uint16_t n, d;
 
                 /* Use fixed voltage references, not the voltage seen when this cell was inserted.
                    That makes the percentage comparable between cells and avoids tiny start-to-target
@@ -556,8 +556,8 @@ static void ui_fill(void)
                     if (now_v >= high) progress_cache[k] = 0;
                     else if (now_v <= target) progress_cache[k] = 99;
                     else {
-                        n = (uint32_t)(high - now_v) * 100u;
-                        d = high - target;
+                        n = (uint16_t)(high - now_v) * 25u;
+                        d = (uint16_t)((high - target) >> 2);
                         progress_cache[k] = (uint8_t)(n / d);
                         if (progress_cache[k] > 99u) progress_cache[k] = 99u;
                     }
@@ -565,8 +565,8 @@ static void ui_fill(void)
                     if (now_v <= low) progress_cache[k] = 0;
                     else if (now_v >= target) progress_cache[k] = 99;
                     else {
-                        n = (uint32_t)(now_v - low) * 100u;
-                        d = target - low;
+                        n = (uint16_t)(now_v - low) * 25u;
+                        d = (uint16_t)((target - low) >> 2);
                         progress_cache[k] = (uint8_t)(n / d);
                         if (progress_cache[k] > 99u) progress_cache[k] = 99u;
                     }
