@@ -498,8 +498,8 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
                 lcd_text(tx, ty, v, 1, 2, IW_WHITE, iw_anim_color[k]);
                 if (extra[0]) {
                     uint8_t ew = (uint8_t)(slen(extra) * 6u);
-                    lcd_text((uint8_t)(x0 + (w - ew) / 2u), (uint8_t)(y0 + 27u),
-                             extra, 1, 1, IW_WHITE, iw_anim_color[k]);
+                    lcd_text_transparent((uint8_t)(x0 + (w - ew) / 2u), (uint8_t)(y0 + 27u),
+                                         extra, 1, 1, IW_WHITE);
                 }
             }
             iw_cell_anim[k] = iw_anim_color[k];
@@ -526,13 +526,13 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
             if (changed_extra) {
                 if (iw_extra[k][0] && (uint8_t)iw_extra[k][0] != 0xFFu) {
                     uint8_t old_w = (uint8_t)(slen(iw_extra[k]) * 6u);
-                    lcd_text((uint8_t)(x0 + (w - old_w) / 2u),
-                             (uint8_t)(y0 + 27u), iw_extra[k], 1, 1, bg, bg);
+                    lcd_text_transparent((uint8_t)(x0 + (w - old_w) / 2u),
+                                         (uint8_t)(y0 + 27u), iw_extra[k], 1, 1, bg);
                 }
                 if (extra[0]) {
                     uint8_t new_w = (uint8_t)(slen(extra) * 6u);
-                    lcd_text((uint8_t)(x0 + (w - new_w) / 2u),
-                             (uint8_t)(y0 + 27u), extra, 1, 1, fg, bg);
+                    lcd_text_transparent((uint8_t)(x0 + (w - new_w) / 2u),
+                                         (uint8_t)(y0 + 27u), extra, 1, 1, fg);
                 }
                 { uint8_t z; for (z = 0; z < 10; z++) iw_extra[k][z] = extra[z]; }
             }
