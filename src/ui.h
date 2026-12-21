@@ -36,8 +36,7 @@ void ui_inertia_init(uint8_t page);                 /* Inertia WhoopStor custom 
 void ui_inertia_step(const ui_state_t *s, uint8_t page);
 void ui_menu_init(void);
 void ui_menu_step(uint8_t selected, uint8_t values);
-void ui_main_init(void);                  /* draws the frame; elements fill in over the next calls (also when ps changes) */
-void ui_main_step(const ui_state_t *s);   /* refresh one element: the main screen, or with ps set the port settings mode on it */
+void ui_main_init(void);                  /* reset custom display state after a screen change */
 
 /* text screens (debug pages, menu): the app composes the rows, this draws them, skipping rows that did not change */
 void ui_text_enter(void);                /* clear the screen and forget what was shown */
