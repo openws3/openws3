@@ -466,12 +466,16 @@ static void charge_pass(void)
     uint8_t k;
     for (k = 0; k < NPORTS; k++) { cin.v_now[k] = adc_now(port_v_ch(k)); cin.i_now[k] = adc_now(port_i_ch(k)); }
     cin.rail = adc_get(ADC_RAIL);
-    cin.tgt = sup_target(settings.volt); cin.setpoint = sup_setpoint(settings.volt); cin.run = run;
+    cin.tgt = sup_target(settings.volt); cin.setpoint = sup_setpoint(settings.volt); cin.run = run; cin.ir_enable = 1;
     for (k = 0; k < NPORTS; k++) { cin.iset[k] = portset_current(k); cin.en[k] = portset_on(k); }
     if (rail_hold) { outputs_off(); chg_cut(); return; }
     chg_pass(&cin, &cout);
 
-    if (!run) { outputs_off(); return; }
+    if (!run) {
+        for (k = 0; k < NPORTS; k++) { hal_pwm(k, 0); hal_sw(k, cout.sw[k]); }
+        hal_global(0);                              /* independent IR test only uses the per-port bleed switch */
+        return;
+    }
     for (on = k = 0; k < NPORTS; k++) on |= cout.state[k] == PS_CHARGE;
     hal_global(on);                                  /* the port path is connected only while a port charges: a cell above the rail would feed it */
     for (k = 0; k < NPORTS; k++) {
