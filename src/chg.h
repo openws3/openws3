@@ -73,6 +73,7 @@ typedef struct {
 int16_t chg_mah(int32_t net);
 
 void chg_init(void);
+void chg_start(void);              /* start a new run, retaining the last IR reading */
 void chg_pass(const chg_in_t XD *in, chg_out_t XD *out);
 void chg_abort(void);            /* drop everything to the idle state (stop) */
 void chg_cut(void);              /* rail trip: duties to zero and the soft ramp restarts, port states and timers are kept */
