@@ -15,5 +15,6 @@ void lcd_bitmap(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t stride, cons
    sx 0: small letters instead, 3x5 behind a blank column in a cell of 4x8, for the unit after a count: only M, A and H exist
    (anything else is blank). */
 void lcd_text(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint16_t fg, uint16_t bg);
+void lcd_text_transparent(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint16_t fg);
 
 #endif
