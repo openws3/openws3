@@ -323,12 +323,20 @@ static void iw_anim_update(uint8_t k, uint8_t base_step, uint8_t base_rem)
 {
     uint8_t step = (uint8_t)((base_step - iw_anim_qoff[k] -
                               (base_rem < iw_anim_roff[k])) & 63u);
-    uint8_t level;
+    uint8_t level, x;
 
+    if (step < 32u) {
+        x = step;
+        level = 31u;
+    } else {
+        x = (uint8_t)(step - 32u);
+        level = 6u;
+    }
+    /* floor(x * 25 / 32) == x - ceil(x * 7 / 32). */
+    level = (uint8_t)(level + (level == 6u ? 1u : 0u) *
+                      (x - (uint8_t)(((uint8_t)(x << 3) - x + 31u) >> 5)));
     if (step < 32u)
-        level = (uint8_t)(31u - ((uint16_t)step * 25u / 32u));
-    else
-        level = (uint8_t)(6u + ((uint16_t)(step - 32u) * 25u / 32u));
+        level = (uint8_t)(31u - (x - (uint8_t)(((uint8_t)(x << 3) - x + 31u) >> 5)));
 
     iw_anim_color[k] = (uint16_t)(((uint16_t)level << 11) |
                                   ((uint16_t)(level * 16u + 15u) / 31u));
