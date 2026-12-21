@@ -164,9 +164,15 @@ void lcd_text_transparent(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8
 
 /* Repaint every non-glyph pixel in each 6x8 character cell, including
  * the spacing column and bottom row, preserving the foreground strokes. */
+static uint8_t glyph_on(uint8_t i, uint8_t r, uint8_t *col)
+{
+    if (i >= 5u || r >= 7u) return 0;
+    return (uint8_t)((col[i] >> r) & 1u);
+}
+
 void lcd_text_transparent_bg(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint16_t bg)
 {
-    uint8_t col[5], ch, r, i, start, run, mask;
+    uint8_t col[5], ch, r, i, start, run;
     if (!sx || !sy) return;
     for (; *s; s++, x += (uint8_t)(6u * sx)) {
         ch = (uint8_t)*s;
@@ -174,26 +180,13 @@ void lcd_text_transparent_bg(uint8_t x, uint8_t y, const char *s, uint8_t sx, ui
         if (ch < FONT_FIRST || ch > FONT_LAST) ch = ' ';
         for (i = 0; i < 5u; i++) col[i] = font5x7[(uint8_t)(ch - FONT_FIRST) * 5u + i];
         for (r = 0; r < 8u; r++) {
-            mask = 0;
-            if (r < 7u) {
-                mask = (uint8_t)(((col[0] >> r) & 1u) |
-                                 (((col[1] >> r) & 1u) << 1) |
-                                 (((col[2] >> r) & 1u) << 2) |
-                                 (((col[3] >> r) & 1u) << 3) |
-                                 (((col[4] >> r) & 1u) << 4));
-            }
             i = 0;
-            while (i < 6u && (mask & 1u)) { mask >>= 1; i++; }
-            start = i;
-            while (i < 6u && !(mask & 1u)) { mask >>= 1; i++; }
-            run = (uint8_t)(i - start);
-            if (run)
-                lcd_fill((uint8_t)(x + start * sx), (uint8_t)(y + r * sy),
-                         (uint8_t)(run * sx), sy, bg);
             while (i < 6u) {
-                while (i < 6u && (mask & 1u)) { mask >>= 1; i++; }
+                /* Skip lit glyph pixels, which must remain untouched. */
+                while (i < 6u && glyph_on(i, r, col)) i++;
                 start = i;
-                while (i < 6u && !(mask & 1u)) { mask >>= 1; i++; }
+                /* Repaint this complete run of background pixels. */
+                while (i < 6u && !glyph_on(i, r, col)) i++;
                 run = (uint8_t)(i - start);
                 if (run)
                     lcd_fill((uint8_t)(x + start * sx), (uint8_t)(y + r * sy),
