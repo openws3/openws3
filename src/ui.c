@@ -485,7 +485,7 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
             }
             if (s->cell_resistance) {
                 n = 0;
-                ir_text[n++] = 'I'; ir_text[n++] = 'R';
+                ir_text[n++] = 'I'; ir_text[n++] = 'R'; ir_text[n++] = ':';
                 if (s->ir_mohm[k] == 0xFFFFu) {
                     ir_text[n++] = '-'; ir_text[n++] = '-'; ir_text[n++] = '-';
                 } else n = (uint8_t)(fmt_u(ir_text + n, s->ir_mohm[k]) + n);
@@ -495,7 +495,7 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
                 scopy(extra, ((ticker_now / 2000u) & 1u) ? ir_text : progress);
             else if (s->charge_progress) scopy(extra, progress);
             else scopy(extra, ir_text);
-            extra[5] = 0;
+            extra[6] = 0;
         }
 
         if (iw_has_extra[k] != has_extra) {
