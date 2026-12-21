@@ -469,8 +469,6 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
         if (iw_kind[k] != kind) {
             uint16_t bg = kind == 1 ? iw_anim_color[k] : kind == 2 ? IW_GREEN : IW_BLACK;
             iw_round_box(x0, y0, w, h, bg);
-            if (kind == 0 || (kind == 3 && s->v[k] < V_DEAD))
-                iw_round_outline(x0, y0, w, h, IW_PANEL_GREY);
             iw_kind[k] = kind;
             iw_cell_anim[k] = kind == 1 ? iw_anim_color[k] : 0xFFFFu;
                 iw_text[k][0] = (char)0xFF;
