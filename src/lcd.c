@@ -137,6 +137,30 @@ void lcd_bitmap(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t stride, cons
 /* the small letters, a column per byte, bit 0 = the top of five rows: M, A, H */
 static const CODE uint8_t SMALL[9] = { 0x1F, 0x06, 0x1F,  0x1E, 0x05, 0x1E,  0x1F, 0x04, 0x1F };
 
+/* Draw only lit font pixels; leave the existing cell background untouched. */
+void lcd_text_transparent(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint16_t fg)
+{
+    uint8_t col[5], c, r, i, start, on;
+    if (!sx || !sy) return;
+    for (; *s; s++, x += (uint8_t)(6u * sx)) {
+        c = (uint8_t)*s;
+        if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
+        if (c < FONT_FIRST || c > FONT_LAST) c = ' ';
+        for (i = 0; i < 5; i++) col[i] = font5x7[(uint8_t)(c - FONT_FIRST) * 5u + i];
+        for (r = 0; r < 7; r++) {
+            i = 0;
+            while (i < 5) {
+                while (i < 5 && !((col[i] >> r) & 1u)) i++;
+                start = i;
+                while (i < 5 && ((col[i] >> r) & 1u)) i++;
+                on = (uint8_t)(i - start);
+                if (on) lcd_fill((uint8_t)(x + start * sx), (uint8_t)(y + r * sy),
+                                 (uint8_t)(on * sx), sy, fg);
+            }
+        }
+    }
+}
+
 void lcd_text(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint16_t fg, uint16_t bg)
 {
     uint8_t col[5], c, r, i, j, k, rows = FONT_H_PX * sy, cols = FONT_W * sx;
