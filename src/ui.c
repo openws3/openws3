@@ -484,17 +484,11 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
                 uint8_t tw = (uint8_t)(slen(v) * 6u);
                 uint8_t tx = (uint8_t)(x0 + (w - tw) / 2u);
                 uint8_t ty = has_extra ? (uint8_t)(y0 + 6u) : (uint8_t)(y0 + (h - 16u) / 2u);
-                if (has_extra) {
-                    uint8_t ew = 30u;
-                    uint8_t ex = (uint8_t)(x0 + (w - ew) / 2u);
-                    uint8_t ey = (uint8_t)(y0 + 27u);
-                    iw_round_box_behind_text(x0, y0, w, h, iw_anim_color[k],
-                                             tx, ty, tw, 16u, ex, ey, ew, 8u);
-                } else {
-                    iw_round_box_behind_text(x0, y0, w, h, iw_anim_color[k],
-                                             tx, ty, tw, 16u, tx, (uint8_t)(ty + 16u), 0u, 0u);
-                }
-                /* Redraw directly onto the protected background: no blank frame. */
+                /* Preserve only the large voltage.  The ticker's background must
+                 * follow the cell fade too, so repaint it with the cell and then
+                 * draw the ticker glyphs transparently over the new colour. */
+                iw_round_box_behind_text(x0, y0, w, h, iw_anim_color[k],
+                                         tx, ty, tw, 16u, tx, (uint8_t)(ty + 16u), 0u, 0u);
                 lcd_text(tx, ty, v, 1, 2, IW_WHITE, iw_anim_color[k]);
                 if (extra[0]) {
                     uint8_t ew = (uint8_t)(slen(extra) * 6u);
@@ -545,21 +539,22 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
         uint8_t battery_mask = s->present;
         uint8_t any_battery = battery_mask != 0;
 
-        /* Clear the banner area only when its state changes.  Cell animation
-         * can redraw over this area, so paint the banner last on every step. */
+        /* The idle screen has no cell animation underneath the banner.
+         * Draw it only when battery presence changes; repeated full text
+         * redraws were making the popup appear to flicker. */
         if (iw_banner != (uint8_t)(battery_mask + 1)) {
             lcd_fill(0, 27, LCD_PX_W, 25, IW_BLACK);
             iw_banner = (uint8_t)(battery_mask + 1);
-        }
 
-        if (any_battery) {
-            iw_round_box(31, 27, 98, 25, IW_GREEN);
-            lcd_text(35, 32, "HOLD START/STOP", 1, 1, IW_BLACK, IW_GREEN);
-            lcd_text(53, 41, "TO CHARGE", 1, 1, IW_BLACK, IW_GREEN);
-        } else {
-            iw_round_box(31, 27, 98, 25, IW_PINK);
-            lcd_text(44, 32, "NO BATTERIES", 1, 1, IW_WHITE, IW_PINK);
-            lcd_text(56, 40, "DETECTED", 1, 1, IW_WHITE, IW_PINK);
+            if (any_battery) {
+                iw_round_box(31, 27, 98, 25, IW_GREEN);
+                lcd_text(35, 32, "HOLD START/STOP", 1, 1, IW_BLACK, IW_GREEN);
+                lcd_text(53, 41, "TO CHARGE", 1, 1, IW_BLACK, IW_GREEN);
+            } else {
+                iw_round_box(31, 27, 98, 25, IW_PINK);
+                lcd_text(44, 32, "NO BATTERIES", 1, 1, IW_WHITE, IW_PINK);
+                lcd_text(56, 40, "DETECTED", 1, 1, IW_WHITE, IW_PINK);
+            }
         }
     }
 }
