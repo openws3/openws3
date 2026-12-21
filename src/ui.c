@@ -40,6 +40,58 @@ static void iw_round_box(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t co
     lcd_fill(x + 2, y + h - 1, w - 4, 1, color);
 }
 
+/* Animate a cell's background without erasing its text.  Each scanline is
+ * painted on either side of the text rectangle; lcd_text_transparent_bg()
+ * then updates only the non-glyph pixels inside each text cell.  The lit
+ * glyph pixels are never touched, so they cannot flicker during the fade. */
+static void iw_round_box_behind_text(uint8_t x, uint8_t y, uint8_t w, uint8_t h,
+                                     uint16_t color, const char *v, uint8_t vy,
+                                     const char *extra, uint8_t ey)
+{
+    uint8_t row, left, right, rx, rw, active;
+    uint8_t vw = (uint8_t)(slen(v) * 6u);
+    uint8_t ew = (uint8_t)(slen(extra) * 6u);
+
+    for (row = 0; row < h; row++) {
+        if (row == 0u || row == (uint8_t)(h - 1u)) {
+            left = (uint8_t)(x + 2u); right = (uint8_t)(x + w - 2u);
+        } else if (row == 1u || row == (uint8_t)(h - 2u)) {
+            left = (uint8_t)(x + 1u); right = (uint8_t)(x + w - 1u);
+        } else {
+            left = x; right = (uint8_t)(x + w);
+        }
+
+        active = 0;
+        if (vw && row >= (uint8_t)(vy - y) && row < (uint8_t)(vy - y + 16u)) {
+            rx = (uint8_t)(x + (w - vw) / 2u);
+            rw = vw;
+            active = 1;
+        } else if (ew && row >= (uint8_t)(ey - y) && row < (uint8_t)(ey - y + 8u)) {
+            rx = (uint8_t)(x + (w - ew) / 2u);
+            rw = ew;
+            active = 1;
+        }
+
+        if (active) {
+            if (rx > left) lcd_fill(left, (uint8_t)(y + row), (uint8_t)(rx - left), 1u, color);
+            if ((uint8_t)(rx + rw) < right)
+                lcd_fill((uint8_t)(rx + rw), (uint8_t)(y + row),
+                         (uint8_t)(right - rx - rw), 1u, color);
+        } else {
+            lcd_fill(left, (uint8_t)(y + row), (uint8_t)(right - left), 1u, color);
+        }
+    }
+
+    if (vw) {
+        rx = (uint8_t)(x + (w - vw) / 2u);
+        lcd_text_transparent_bg(rx, vy, v, 1u, 2u, color);
+    }
+    if (ew) {
+        rx = (uint8_t)(x + (w - ew) / 2u);
+        lcd_text_transparent_bg(rx, ey, extra, 1u, 1u, color);
+    }
+}
+
 /* Only the characters that changed are drawn: at the bus rate a whole row takes ~13 ms, a 1x2 glyph ~1 ms.  diff() finds the span
  * [d_first, d_last) of `s` (n characters) that differs from `was`, what the screen shows; 0 = nothing changed. */
 static uint8_t XD d_first, d_last;
@@ -461,20 +513,14 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
         }
 
         if (kind == 1 && iw_cell_anim[k] != iw_anim_color[k]) {
-            uint8_t tw = (uint8_t)(slen(v) * 6u);
-            uint8_t tx = (uint8_t)(x0 + (w - tw) / 2u);
             uint8_t ty = has_extra ? (uint8_t)(y0 + 6u) : (uint8_t)(y0 + (h - 16u) / 2u);
+            uint8_t ey = (uint8_t)(y0 + 27u);
             uint16_t bg = iw_anim_color[k];
 
-            /* Repaint the complete cell, then draw both text lines normally
-             * against this exact background. No preserved or transparent pixels. */
-            iw_round_box(x0, y0, w, h, bg);
-            lcd_text(tx, ty, v, 1, 2, IW_WHITE, bg);
-            if (extra[0]) {
-                uint8_t ew = (uint8_t)(slen(extra) * 6u);
-                uint8_t ex = (uint8_t)(x0 + (w - ew) / 2u);
-                lcd_text(ex, (uint8_t)(y0 + 27u), extra, 1, 1, IW_WHITE, bg);
-            }
+            /* Update the cell background while leaving every lit text pixel
+             * untouched. Only the background pixels within the glyph cells
+             * are repainted to prevent a colour patch behind the text. */
+            iw_round_box_behind_text(x0, y0, w, h, bg, v, ty, extra, ey);
             iw_cell_anim[k] = bg;
         }
 
