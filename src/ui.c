@@ -479,33 +479,22 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
             {
                 uint8_t tw = (uint8_t)(slen(v) * 6u);
                 uint8_t tx = (uint8_t)(x0 + (w - tw) / 2u);
-                uint8_t ty = has_extra ? (uint8_t)(y0 + 10u) : (uint8_t)(y0 + (h - 16u) / 2u);
+                uint8_t ty = has_extra ? (uint8_t)(y0 + 6u) : (uint8_t)(y0 + (h - 16u) / 2u);
                 if (has_extra) {
-                    uint8_t ew = (uint8_t)(slen(extra) * 6u);
+                    uint8_t ew = 30u;
                     uint8_t ex = (uint8_t)(x0 + (w - ew) / 2u);
-                    uint8_t ey = (uint8_t)(y0 + 29u);
+                    uint8_t ey = (uint8_t)(y0 + 27u);
                     iw_round_box_behind_text(x0, y0, w, h, iw_anim_color[k],
                                              tx, ty, tw, 16u, ex, ey, ew, 8u);
                 } else {
                     iw_round_box_behind_text(x0, y0, w, h, iw_anim_color[k],
                                              tx, ty, tw, 16u, tx, (uint8_t)(ty + 16u), 0u, 0u);
                 }
-                /* The background helper deliberately protects the text rectangles.
-                   Refill those rectangles with the new colour, then redraw both
-                   lines immediately so no pixels retain the previous fade colour. */
-                /* lcd_text writes each pixel directly to its final colour. Do not clear
-                   the text rectangle first: that makes the lettering visibly flash. */
+                /* Redraw directly onto the protected background: no blank frame. */
                 lcd_text(tx, ty, v, 1, 2, IW_WHITE, iw_anim_color[k]);
-                if (progress[0]) {
-                    uint8_t pw = (uint8_t)(slen(progress) * 6u);
-                    lcd_text((uint8_t)(x0 + (w - pw) / 2u), (uint8_t)(y0 + 1u), progress, 1, 1, IW_WHITE, iw_anim_color[k]);
-                }
-                if (extra[0]) {
-                    uint8_t ew = (uint8_t)(slen(extra) * 6u);
-                    uint8_t ex = (uint8_t)(x0 + (w - ew) / 2u);
-                    uint8_t ey = (uint8_t)(y0 + 29u);
-                    lcd_text(ex, ey, extra, 1, 1, IW_WHITE, iw_anim_color[k]);
-                }
+                if (extra[0])
+                    lcd_text((uint8_t)(x0 + (w - 30u) / 2u), (uint8_t)(y0 + 27u),
+                             extra, 1, 1, IW_WHITE, iw_anim_color[k]);
             }
             iw_cell_anim[k] = iw_anim_color[k];
         }
@@ -513,42 +502,33 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
         {
             uint16_t bg = kind == 1 ? iw_anim_color[k] : kind == 2 ? IW_GREEN : IW_BLACK;
             uint16_t fg = kind == 3 ? 0x4A69u : kind == 2 ? IW_BLACK : IW_WHITE;
-            uint8_t changed_v = 0, changed_progress = 0, changed_extra = 0, j;
+            uint8_t changed_v = 0, changed_extra = 0, j;
             for (j = 0; j < 10; j++) {
                 if (iw_text[k][j] != v[j]) changed_v = 1;
-                if (iw_progress[k][j] != progress[j]) changed_progress = 1;
                 if (iw_extra[k][j] != extra[j]) changed_extra = 1;
             }
             if (changed_v) {
                 if (v[0]) {
                     uint8_t tw = (uint8_t)(slen(v) * 6);
-                    uint8_t ty = has_extra ? (uint8_t)(y0 + 10u) : (uint8_t)(y0 + (h - 16) / 2);
+                    uint8_t ty = has_extra ? (uint8_t)(y0 + 6u) : (uint8_t)(y0 + (h - 16) / 2);
                     lcd_text((uint8_t)(x0 + (w - tw) / 2), ty, v, 1, 2, fg, bg);
                 } else {
                     lcd_fill((uint8_t)(x0 + 2), (uint8_t)(y0 + 3), (uint8_t)(w - 4), (uint8_t)(h - 6), bg);
                 }
                 { uint8_t z; for (z = 0; z < 10; z++) iw_text[k][z] = v[z]; }
             }
-            if (changed_progress) {
-                if (progress[0]) {
-                    uint8_t pw = (uint8_t)(slen(progress) * 6);
-                    lcd_text((uint8_t)(x0 + (w - pw) / 2), (uint8_t)(y0 + 1u), progress, 1, 1, fg, bg);
-                } else {
-                    lcd_fill((uint8_t)(x0 + 1), (uint8_t)(y0 + 1u), (uint8_t)(w - 2), 8, bg);
-                }
-                { uint8_t z; for (z = 0; z < 10; z++) iw_progress[k][z] = progress[z]; }
-            }
             if (changed_extra) {
                 if (extra[0]) {
-                    uint8_t tw = (uint8_t)(slen(extra) * 6);
-                    lcd_text((uint8_t)(x0 + (w - tw) / 2), (uint8_t)(y0 + 29u), extra, 1, 1, fg, bg);
+                    lcd_text((uint8_t)(x0 + (w - 30u) / 2u),
+                             (uint8_t)(y0 + 27u), extra, 1, 1, fg, bg);
                 } else {
-                    lcd_fill((uint8_t)(x0 + 1), (uint8_t)(y0 + 28u), (uint8_t)(w - 2), 8, bg);
+                    lcd_fill((uint8_t)(x0 + 1), (uint8_t)(y0 + 27u), (uint8_t)(w - 2), 8, bg);
                 }
                 { uint8_t z; for (z = 0; z < 10; z++) iw_extra[k][z] = extra[z]; }
             }
         }
 
+    }
     }
 
     if (iw_idle) {
