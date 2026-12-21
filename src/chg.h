@@ -37,6 +37,7 @@ typedef struct {
     uint16_t setpoint;           /* rail setpoint S of that voltage */
     uint8_t  iset[NPORTS];       /* per-port current setting (iu) */
     uint8_t  run;                /* charging requested */
+    uint8_t  ir_enable;          /* run the independent per-port IR check while idle or charging */
     uint8_t  en[NPORTS];         /* the port takes part in the run (0: it stays idle, its output off) */
     /* the user limits' gate (limits.h) */
     uint8_t  lim;                /* a limit is in force: a duty rises at most one count per pass, and only on the ports in rise */
