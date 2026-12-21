@@ -487,13 +487,20 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
                 /* Preserve only the large voltage.  The ticker's background must
                  * follow the cell fade too, so repaint it with the cell and then
                  * draw the ticker glyphs transparently over the new colour. */
-                iw_round_box_behind_text(x0, y0, w, h, iw_anim_color[k],
-                                         tx, ty, tw, 16u, tx, (uint8_t)(ty + 16u), 0u, 0u);
-                lcd_text(tx, ty, v, 1, 2, IW_WHITE, iw_anim_color[k]);
-                if (extra[0]) {
-                    uint8_t ew = (uint8_t)(slen(extra) * 6u);
-                    lcd_text_transparent_bg((uint8_t)(x0 + (w - ew) / 2u), (uint8_t)(y0 + 27u),
-                                            extra, 1, 1, iw_anim_color[k]);
+                {
+                    uint8_t ex = tx, ey = (uint8_t)(ty + 16u), ew = 0, eh = 0;
+                    if (extra[0]) {
+                        ew = (uint8_t)(slen(extra) * 6u);
+                        ex = (uint8_t)(x0 + (w - ew) / 2u);
+                        ey = (uint8_t)(y0 + 27u);
+                        eh = 8u;
+                    }
+                    /* Keep both text regions intact; repaint only the ticker's blank glyph pixels. */
+                    iw_round_box_behind_text(x0, y0, w, h, iw_anim_color[k],
+                                             tx, ty, tw, 16u, ex, ey, ew, eh);
+                    lcd_text(tx, ty, v, 1, 2, IW_WHITE, iw_anim_color[k]);
+                    if (extra[0])
+                        lcd_text_transparent_bg(ex, ey, extra, 1, 1, iw_anim_color[k]);
                 }
             }
             iw_cell_anim[k] = iw_anim_color[k];
