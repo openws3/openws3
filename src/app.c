@@ -543,21 +543,28 @@ static void ui_fill(void)
                 /* Use fixed voltage references, not the voltage seen when this cell was inserted.
                    That makes the percentage comparable between cells and avoids tiny start-to-target
                    spans exaggerating normal ADC noise. It is voltage progress, not state of charge. */
-                if (settings.volt == VOLT_3_80 || settings.volt == VOLT_3_85) {
+                /* 100% is reserved for the controller's actual FULL state.
+                   Voltage progress can reach the target before the rest/bleed
+                   checks have accepted the cell, so cap every active state at 99%. */
+                if (cout.state[k] == PS_FULL) {
+                    progress_cache[k] = 100;
+                } else if (settings.volt == VOLT_3_80 || settings.volt == VOLT_3_85) {
                     if (now_v >= high) progress_cache[k] = 0;
-                    else if (now_v <= target) progress_cache[k] = 100;
+                    else if (now_v <= target) progress_cache[k] = 99;
                     else {
                         n = (uint32_t)(high - now_v) * 100u;
                         d = high - target;
                         progress_cache[k] = (uint8_t)(n / d);
+                        if (progress_cache[k] > 99u) progress_cache[k] = 99u;
                     }
                 } else {
                     if (now_v <= low) progress_cache[k] = 0;
-                    else if (now_v >= target) progress_cache[k] = 100;
+                    else if (now_v >= target) progress_cache[k] = 99;
                     else {
                         n = (uint32_t)(now_v - low) * 100u;
                         d = target - low;
                         progress_cache[k] = (uint8_t)(n / d);
+                        if (progress_cache[k] > 99u) progress_cache[k] = 99u;
                     }
                 }
             }
