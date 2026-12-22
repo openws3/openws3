@@ -214,8 +214,13 @@ dialog .actions { justify-content: flex-end; }
     <details>
       <summary>Linux: no device in the list?</summary>
       <p>The browser needs access to the device. Once, as root, then replug the unit:</p>
-      <pre>echo 'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="34bf", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/99-openws3.rules
+      <pre>echo 'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="34bf", TAG+="uaccess", MODE="0660", GROUP="plugdev"' | sudo tee /etc/udev/rules.d/70-openws3.rules
 sudo udevadm control --reload-rules</pre>
+      <p class="hint">The <code>70-</code> prefix matters. udev reads every rule file in lexicographic order, and systemd's
+        <code>73-seat-late.rules</code> is what turns the <code>uaccess</code> tag into an ACL for the user logged in locally.
+        A file named <code>99-…</code> is read after it, so the tag is set too late, no ACL is applied, and the device stays
+        root-only. The <code>plugdev</code> part is a fallback for sessions with no local seat (SSH, remote desktop), where
+        <code>uaccess</code> grants nothing.</p>
     </details>
   </section>
   <section class="card fwonly mononly">

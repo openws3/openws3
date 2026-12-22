@@ -30,6 +30,19 @@ python3 tools/isp.py write build/fw.bin --erase
 python3 tools/fwmon.py flash build/fw.bin
 ```
 
+Both the ISP loader (`34bf:1001`) and the running firmware (`34bf:1004`) are HID devices, so one rule covers both. Once, as root,
+then replug the unit:
+
+```bash
+echo 'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="34bf", TAG+="uaccess", MODE="0660", GROUP="plugdev"' \
+  | sudo tee /etc/udev/rules.d/70-openws3.rules
+sudo udevadm control --reload-rules
+```
+
+The name has to sort before systemd's `73-seat-late.rules`: that is the rule which turns the `uaccess` tag into an ACL for the
+user logged in locally. A file called `99-…` is read after it, so the tag lands too late and the device stays root-only.
+`plugdev` is a fallback for sessions with no local seat (SSH, remote desktop).
+
 ## Monitoring over USB
 
 The firmware is also a USB HID device (`34bf:1004`, product "OpenWS3"): `python3 tools/fwmon.py watch` shows boot phases, port states,
