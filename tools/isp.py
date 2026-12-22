@@ -63,8 +63,8 @@ def find_hidraw(match, quiet=False):
                 print(f'[!] {p} exists but is not readable by this user')
                 print('    fix once:  sudo chmod 666 ' + p)
                 print('    or permanently:')
-                print('      echo \'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="34bf", MODE="0666"\' \\')
-                print('        | sudo tee /etc/udev/rules.d/99-stc-isp.rules')
+                print('      echo \'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="34bf", TAG+="uaccess", MODE="0660", GROUP="plugdev"\' \\')
+                print('        | sudo tee /etc/udev/rules.d/70-openws3.rules')
                 print('      sudo udevadm control --reload-rules && sudo udevadm trigger')
             continue
         except OSError:
