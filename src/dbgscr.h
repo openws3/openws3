@@ -11,7 +11,7 @@
 #include "board.h"
 #include "rowbuf.h"
 
-#define DBG_PAGES  6
+#define DBG_PAGES  7
 #define DBG_ROWS   10
 #define DBG_COLS   ROW_COLS
 
@@ -20,6 +20,8 @@ typedef struct {
     uint16_t adc[NADC];                    /* adc_raw(0..15): counts */
     uint16_t v[NPORTS], i[NPORTS];         /* filtered port voltage (vu) / current (iu) readings */
     uint16_t duty[NPORTS];
+    uint16_t ir_mohm[NPORTS];
+    uint16_t ir_base[NPORTS], ir_loaded[NPORTS], ir_drop[NPORTS];
     uint8_t  state[NPORTS], sw[NPORTS];
     uint16_t rail, rail_duty, vin, bandgap;  /* rail, vin: filtered readings; bandgap: counts */
     uint8_t  run, stop, alarm, strap, rail_hold, fan, usb;

@@ -592,6 +592,10 @@ static void dbg_fill(void)
     for (n = 0; n < NPORTS; n++) {
         dbg_view.v[n] = cout.v[n]; dbg_view.i[n] = cout.i[n]; dbg_view.duty[n] = cout.duty[n];
         dbg_view.state[n] = cout.state[n]; dbg_view.sw[n] = cout.sw[n]; dbg_view.held[n] = cout.held[n];
+        dbg_view.ir_mohm[n] = cout.ir_mohm[n];
+        dbg_view.ir_base[n] = cout.ir_dbg_base[n];
+        dbg_view.ir_loaded[n] = cout.ir_dbg_loaded[n];
+        dbg_view.ir_drop[n] = cout.ir_dbg_drop[n];
     }
     dbg_view.rail = cin.rail; dbg_view.rail_duty = (uint16_t)rail_duty; dbg_view.vin = sin.vin; dbg_view.bandgap = sin.bandgap;
     dbg_view.run = run; dbg_view.stop = stop_reason; dbg_view.alarm = alarm_ui;

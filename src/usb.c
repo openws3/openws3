@@ -80,7 +80,7 @@ static const __code uint8_t STR_MANUF[8] = { 0x08, 0x03, 'S', 0, 'T', 0, 'C', 0 
 static const __code uint8_t STR_PROD[16] = { 0x10, 0x03, 'O', 0, 'p', 0, 'e', 0, 'n', 0, 'W', 0, 'S', 0, '3', 0 };
 
 uint8_t XD usb_page[UP_COUNT][USB_REPORT];
-static const __code uint8_t SEQUENCE[4] = { UP_MAIN, UP_LIMITS, UP_MAIN, UP_CHARGE };   /* the page 1 goes out twice as often */
+static const __code uint8_t SEQUENCE[5] = { UP_MAIN, UP_LIMITS, UP_MAIN, UP_CHARGE, UP_IR }; /* page 1 goes out twice as often */
 static uint8_t XD turn;                 /* where the next IN packet is in SEQUENCE */
 
 static setup_t XD setup;
@@ -111,7 +111,7 @@ static void arm_in(void)
 {
     uint8_t i;
     uint8_t XD *p = usb_page[SEQUENCE[turn]];
-    turn = (turn + 1) & 3;
+    turn++; if (turn == 5) turn = 0;
     sie_write(INDEX, 1);
     sie_write(INCSR2, INMODEIN);
     for (i = 0; i < USB_REPORT; i++) sie_write(FIFO1, p[i]);

@@ -14,7 +14,7 @@
 #define USB_CMD    24                     /* bytes of a command report that are kept (the longest command, 8, uses 18) */
 
 /* the telemetry pages the host reads; written by tele.c (head byte 2 / tail byte 63 = sequence) */
-enum { UP_MAIN, UP_LIMITS, UP_CHARGE, UP_COUNT };     /* page 1; page 2 (page 3 in developer mode); page 4 */
+enum { UP_MAIN, UP_LIMITS, UP_CHARGE, UP_IR, UP_COUNT }; /* pages 1, 2 (3 in developer mode), 4 and 5 */
 extern uint8_t XD usb_page[UP_COUNT][USB_REPORT];
 
 /* host commands, byte 0 of the OUT report (USB.md) */

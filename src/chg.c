@@ -45,6 +45,7 @@ typedef struct {
     uint16_t drop;              /* BLEED: voltage drop under load (vu) */
     uint16_t ir_mohm;           /* last bleed-load resistance estimate; 0xFFFF until measured */
     uint16_t ir_sum, ir_base;   /* independent IR test accumulators */
+    uint16_t ir_dbg_base, ir_dbg_loaded, ir_dbg_drop;
     uint8_t  ir_phase, ir_count;
     uint8_t  iset;               /* working current setting */
     uint8_t  ramp, ramp_div;     /* soft start: in the ramp, and passes until its next step */
@@ -84,6 +85,7 @@ void chg_init(void)
     for (k = 0; k < NPORTS; k++) {
         P[k].v = P[k].i = 0; P[k].net = 0; P[k].est = 0; P[k].v_start = 0;
         P[k].ir_mohm = 0xFFFFu;                       /* power-on: every connected cell gets a fresh test */
+        P[k].ir_dbg_base = P[k].ir_dbg_loaded = P[k].ir_dbg_drop = 0xFFFFu;
     }
 }
 
@@ -291,7 +293,7 @@ static uint8_t st_bleed(void)
             v_loaded = W.v_sum >> 3;
             delta = W.v_rest > v_loaded ? (uint16_t)(W.v_rest - v_loaded) : 0u;
             W.drop = delta;
-            r = v_loaded ? (18000UL * W.drop) / v_loaded : 0;
+            r = v_loaded ? ((18000UL * W.drop) / v_loaded > 75UL ? (18000UL * W.drop) / v_loaded - 75UL : 0UL) : 0UL;
             W.ir_mohm = r > 999u ? 999u : (uint16_t)r;
         }
         return PS_BLEED;
@@ -322,19 +324,23 @@ static void one_port(const chg_in_t XD *in, uint8_t k, uint8_t XD *ev)
     if (!in->run) {
         W.v = in->v_now[k];  /* idle display and battery detection use the latest ADC reading */
         p_reset(&W, in->iset[k]);
-        if (W.v < V_DEAD) { W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFFFu; W.v_start = 0; }
+        if (W.v < V_DEAD) { W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFFFu;
+        W.ir_dbg_base = W.ir_dbg_loaded = W.ir_dbg_drop = 0xFFFFu; W.v_start = 0; }
         return;
     }
     if (!in->en[k]) {
         p_reset(&W, in->iset[k]);
-        if (in->v_now[k] < V_DEAD) { W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFFFu; W.v_start = 0; }
+        if (in->v_now[k] < V_DEAD) { W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFFFu;
+        W.ir_dbg_base = W.ir_dbg_loaded = W.ir_dbg_drop = 0xFFFFu; W.v_start = 0; }
         return;
     }
 
     /* cell present? (1.00 V).  Removal clears everything including a latched fault. */
     if (W.v < V_DEAD) {
-        if (W.st != PS_IDLE && ++W.t_gone >= T_REMOVED) { p_reset(&W, in->iset[k]); W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFFFu; W.v_start = 0; }
-        else if (W.st == PS_IDLE) { W.iset = in->iset[k]; W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFFFu; W.v_start = 0; }
+        if (W.st != PS_IDLE && ++W.t_gone >= T_REMOVED) { p_reset(&W, in->iset[k]); W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFFFu;
+        W.ir_dbg_base = W.ir_dbg_loaded = W.ir_dbg_drop = 0xFFFFu; W.v_start = 0; }
+        else if (W.st == PS_IDLE) { W.iset = in->iset[k]; W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFFFu;
+        W.ir_dbg_base = W.ir_dbg_loaded = W.ir_dbg_drop = 0xFFFFu; W.v_start = 0; }
         W.duty = 0; W.sw = 0;
         return;
     }
@@ -366,6 +372,7 @@ static void ir_measure_pass(const chg_in_t XD *in, uint8_t k)
     if (in->v_now[k] < V_DEAD) {
         p_reset(&W, in->iset[k]);
         W.ir_mohm = 0xFFFFu;
+        W.ir_dbg_base = W.ir_dbg_loaded = W.ir_dbg_drop = 0xFFFFu;
         W.ir_phase = W.ir_count = 0;
         W.ir_sum = W.ir_base = 0;
         ir_active = 0xFFu;
@@ -379,7 +386,12 @@ static void ir_measure_pass(const chg_in_t XD *in, uint8_t k)
     W.want = W.up = 0;
     W.sw = 0;
 
-    if (W.ir_phase == 1) {                            /* unloaded baseline: 8 x 4.5 ms */
+    if (W.ir_phase == 0) {                            /* allow a newly inserted cell to settle */
+        if (++W.ir_count >= T_BLEED_SETTLE) {
+            W.ir_count = 0;
+            W.ir_phase = 1;
+        }
+    } else if (W.ir_phase == 1) {                     /* unloaded baseline: 8 x 4.5 ms */
         W.ir_sum += W.v;
         if (++W.ir_count >= T_BLEED_SETTLE) {
             W.ir_base = W.ir_sum >> 3;
@@ -400,8 +412,11 @@ static void ir_measure_pass(const chg_in_t XD *in, uint8_t k)
         if (++W.ir_count >= T_BLEED_SETTLE) {
             loaded = W.ir_sum >> 3;
             delta = W.ir_base > loaded ? (uint16_t)(W.ir_base - loaded) : 0u;
-            r = loaded ? (18000UL * delta) / loaded : 0;
+            r = loaded ? ((18000UL * delta) / loaded > 75UL ? (18000UL * delta) / loaded - 75UL : 0UL) : 0UL;
             W.ir_mohm = r > 999u ? 999u : (uint16_t)r;
+            W.ir_dbg_base = W.ir_base;
+            W.ir_dbg_loaded = loaded;
+            W.ir_dbg_drop = delta;
             W.ir_phase = W.ir_count = 0;
             W.ir_sum = W.ir_base = 0;
             W.sw = 0;
@@ -424,6 +439,9 @@ static void publish(chg_out_t XD *out, uint8_t k) REENT
 {
     out->net[k] = W.net; out->est[k] = W.est; out->v_start[k] = W.v_start;
     out->ir_mohm[k] = W.ir_mohm;
+    out->ir_dbg_base[k] = W.ir_dbg_base;
+    out->ir_dbg_loaded[k] = W.ir_dbg_loaded;
+    out->ir_dbg_drop[k] = W.ir_dbg_drop;
 }
 
 /* a feeder is the highest port voltage; every port counts, a disabled one too: its cell is connected all the same */
@@ -456,9 +474,10 @@ void chg_pass(const chg_in_t XD *in, chg_out_t XD *out)
                     in->v_now[k] >= V_DEAD && in->v_now[k] < V_FAULT &&
                     W.st != PS_BLEED && W.st != PS_FAULT) {
                     ir_active = k;
-                    W.ir_phase = 1;
+                    W.ir_phase = 0;
                     W.ir_count = 0;
                     W.ir_sum = W.ir_base = 0;
+                    W.ir_dbg_base = W.ir_dbg_loaded = W.ir_dbg_drop = 0xFFFFu;
                     ir_measure_pass(in, k);
                     ir_override = 1;
                 }

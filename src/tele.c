@@ -75,6 +75,28 @@ static void tele_charge(uint8_t ph, uint32_t ms) REENT
     b[63] = tele_seq;
 }
 
+/* page 5: the last independent per-port IR test (raw ADC counts and the calculated resistance) */
+static void tele_ir(uint8_t ph, uint32_t ms) REENT
+{
+    uint8_t k;
+    uint8_t XD *b = usb_page[UP_IR];
+    tele_head(b, 5, ms);
+    for (k = 0; k < NPORTS; k++) {
+        if (ph >= PH_RUN) {
+            tele_put16(b, 8 + 2 * k, ctx.out->ir_dbg_base[k]);
+            tele_put16(b, 20 + 2 * k, ctx.out->ir_dbg_loaded[k]);
+            tele_put16(b, 32 + 2 * k, ctx.out->ir_dbg_drop[k]);
+            tele_put16(b, 44 + 2 * k, ctx.out->ir_mohm[k]);
+        } else {
+            tele_put16(b, 8 + 2 * k, 0xFFFFu);
+            tele_put16(b, 20 + 2 * k, 0xFFFFu);
+            tele_put16(b, 32 + 2 * k, 0xFFFFu);
+            tele_put16(b, 44 + 2 * k, 0xFFFFu);
+        }
+    }
+    b[63] = tele_seq;
+}
+
 void tele_pass(uint8_t ph)
 {
     uint8_t k;
@@ -103,6 +125,7 @@ void tele_pass(uint8_t ph)
     if (*ctx.screen == SCR_DEV) { tele_head(usb_page[UP_LIMITS], 3, ms); dev_tele(usb_page[UP_LIMITS]); usb_page[UP_LIMITS][63] = tele_seq; }
     else tele_limits(ph, ms);
     tele_charge(ph, ms);
+    tele_ir(ph, ms);
 }
 
 void tele_init(const tele_ctx_t XD *c)

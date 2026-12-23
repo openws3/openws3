@@ -3,8 +3,8 @@
 The firmware is a USB **HID** device (VID `34bf`, PID `1004`, product "OpenWS3") alongside its normal job. No driver is
 needed. The report descriptor uses a vendor-defined usage page, so the host does not turn the telemetry into keyboard or other input events. On Linux it shows up as `/dev/hidrawN`. Use `tools/fwmon.py`.
 
-* Telemetry: 64-byte **IN** reports, polled every 10 ms, in the order page 1, 2, 1, 4 (byte 3 = page): page 1 is the charger (refreshed every 20 ms), page 2 the
-  limiter and supervisor and page 4 the charge counters (every 40 ms). It is available from power-up, and the commands work in every state,
+* Telemetry: 64-byte **IN** reports, polled every 10 ms, in the order page 1, 2, 1, 4, 5 (byte 3 = page): page 1 is the charger (refreshed every 20 ms), page 2 the
+  limiter and supervisor, page 4 the charge counters, and page 5 the IR diagnostics (each of the latter pages every 50 ms). It is available from power-up, and the commands work in every state,
   also in a fatal condition (everything stays off; the unit can still be read, stopped and flashed). `fwmon.py` merges the pages into one snapshot.
 * Commands: one 64-byte **OUT** report. The interrupt only stores it. `app_pass` executes it in the main loop with the same rules as
   the buttons, so the power path is never touched from interrupt context. Raw PWM and pin access exists only in the separate
@@ -31,7 +31,7 @@ sags: reading = count × 1071 / bandgap count, then cal.h. Every other channel i
 | 9 | current setting (iu: 21 = 0.3 A … 91 = 1.3 A, ×7 per 0.1 A) |
 | 10 | firmware release: major in the high nibble, minor in the low (`src/version.h`); 0 on firmware that predates it |
 | 11 | stop reason: 0 none, 1 input low, 2 VCC low, 3 rail, 4 user, 5 minimum input voltage (user setting) |
-| 12 | low nibble: the condition now, as a stop reason (byte 11: 1 input low, 2 VCC low, 3 rail out of range, 5 minimum input voltage; the first three have a screen of their own); high nibble: screen open on the LCD (0 = main, 1..6 = diagnostics page, 13 = port settings, 14 = developer mode, 15 = menu) |
+| 12 | low nibble: the condition now, as a stop reason (byte 11: 1 input low, 2 VCC low, 3 rail out of range, 5 minimum input voltage; the first three have a screen of their own); high nibble: screen open on the LCD (0 = main, 1..7 = diagnostics page, 13 = port settings, 14 = developer mode, 15 = menu) |
 | 13–15 | last event: sequence (increments), code (1 port done, 2 port fault, 3 stopped), port 0..5 (or the stop reason for code 3) |
 | 16, 17 | last command: its sequence number, result (0 ok, 1 refused, 2 unknown) |
 | 18–23 | port states 1..6: 0 idle, 1 probe, 2 charge, 3 rest, 4 done, 5 bleed, 6 fault, 7 wait (a cell far above the rail: no port charges until it has bled down) |
@@ -101,6 +101,25 @@ Same header (byte 3 = 4). Zero before the run phase.
 | 32–43 | port 1..6: the cell voltage the charge started from, vu: read once the probe has settled, with the output off; 0 until then. It starts again with the charge |
 | 44–49 | port 1..6: 1 = the net includes the bleed load's share, which is an estimate (its current cannot be sensed): the port voltage over the load's 18 ohm, counted in the passes in the BLEED state. It starts again with the charge |
 | 50–62 | zero |
+
+### Page 5: internal resistance diagnostics
+
+Same header (bytes 0–7, byte 3 = 5). Each value is a big-endian 16-bit word for ports 1..6.
+Before the run phase, all values are `0xFFFF` (not measured). The values are the last independent per-port IR test;
+`0xFFFF` in the IR word means no valid result is available.
+
+| Bytes | Content |
+|---|---|
+| 8–19 | BASE: unloaded baseline filtered voltage counts |
+| 20–31 | LOAD: loaded filtered voltage counts |
+| 32–43 | DROP: BASE minus LOAD, filtered voltage counts (clamped at zero) |
+| 44–55 | calculated IR, milliohms: `(18000 × DROP ÷ LOAD) − 75` |
+
+The calculation estimates the resistance seen under the 18 Ω bleed load.
+A 75 mΩ compensation offset is subtracted from the measured resistance
+to account for resistance attributed to the charger's own circuitry.
+This is intended to give a closer estimate of the battery's internal
+resistance.
 
 ## Commands (OUT, byte 0 = command, 1 = argument, 2 = sequence echoed in telemetry byte 16)
 

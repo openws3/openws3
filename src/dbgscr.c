@@ -98,6 +98,23 @@ const char *dbg_text(uint8_t page, uint8_t row)
         case 9: rb_str("H HELD  W WAITS"); break;
         }
         break;
+    case 7:
+        if (row == 0) { rb_str("IR BASE LOAD DROP mOhm"); break; }
+        if (row <= 6) {
+            k = (uint8_t)(row - 1);
+            rb_str("P"); rb_num(k + 1, 0); rb_ch(' ');
+            if (dbg_view.ir_mohm[k] == 0xFFFFu) {
+                rb_str("---- ---- --- ---");
+            } else {
+                rb_num(dbg_view.ir_base[k], 4); rb_ch(' ');
+                rb_num(dbg_view.ir_loaded[k], 4); rb_ch(' ');
+                rb_num(dbg_view.ir_drop[k], 3); rb_ch(' ');
+                rb_num(dbg_view.ir_mohm[k], 3);
+            }
+        } else if (row == 7) { rb_str("BASE/LOAD/DROP: filt cnt"); }
+        else if (row == 8) { rb_str("IR: milliohms"); }
+        else if (row == 9) { rb_str("Independent idle test"); }
+        break;
     default:                                                      /* page 5 */
         if (row == 0) { rb_str("ADC RAW 0..15"); break; }
         if (row <= 6) {

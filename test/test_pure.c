@@ -311,7 +311,7 @@ static void t_dbg(void)
         while (t[n]) { if (t[n] < 32 || t[n] > 126) bad = 1; n++; }
         CHECK(n == DBG_COLS && !bad);
     }
-    CHECK(!strncmp(dbg_text(1, 0), "1/6 ", 4) && !strncmp(dbg_text(6, 0), "6/6 ", 4));
+    CHECK(!strncmp(dbg_text(1, 0), "1/7 ", 4) && !strncmp(dbg_text(7, 0), "7/7 ", 4));
 }
 
 /* a theme changes colours only: text must be readable on every background it is drawn on, the meaning colours must stay distinct */

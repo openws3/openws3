@@ -413,14 +413,45 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
             iw_anim_color[k] = IW_PINK;
     }
 
+    if (iw_idle) {
+        uint8_t battery_mask = s->present;
+        uint8_t banner_state = (uint8_t)(battery_mask + 1u);
+
+        if (!battery_mask) {
+            if (iw_banner != 1u) {
+                lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, IW_PINK);
+                lcd_text(44, 32, "NO BATTERIES", 1, 1, IW_WHITE, IW_PINK);
+                lcd_text(56, 40, "DETECTED", 1, 1, IW_WHITE, IW_PINK);
+                iw_banner = 1u;
+            }
+            return;
+        }
+
+        if (iw_banner != banner_state) {
+            lcd_fill(0, 0, LCD_PX_W, LCD_PX_H, IW_BLACK);
+            iw_banner = banner_state;
+
+            for (k = 0; k < NPORTS; k++) {
+                iw_kind[k] = 0xFF;
+                iw_cell_anim[k] = 0xFFFFu;
+                iw_text[k][0] = (char)0xFF;
+                iw_extra[k][0] = (char)0xFF;
+            }
+
+            lcd_fill(0, 70, LCD_PX_W, 10, IW_GREEN);
+            lcd_text(5, 71, "HOLD START/STOP TO CHARGE",
+                     1, 1, IW_BLACK, IW_GREEN);
+        }
+    }
+
     {
     uint32_t ticker_now = hal_ms();
     for (k = 0; k < NPORTS; k++) {
         uint8_t col = k % 3, row = k / 3;
         uint8_t x0 = col == 0 ? 0 : col == 1 ? 54 : 107;
-        uint8_t y0 = row ? 40 : 0;
+        uint8_t y0 = row ? (iw_idle ? 36u : 40u) : 0;
         uint8_t w = col == 0 ? 53 : col == 1 ? 52 : 53;
-        uint8_t h = row ? 40 : 39;
+        uint8_t h = iw_idle ? (row ? 34u : 35u) : row ? 40u : 39u;
         uint8_t kind;
         static char XD v[10];
         static char XD progress[10];
@@ -467,7 +498,7 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
         }
 
         if (iw_kind[k] != kind) {
-            uint16_t bg = kind == 1 ? iw_anim_color[k] : kind == 2 ? IW_GREEN : IW_BLACK;
+            uint16_t bg = kind == 1 ? iw_anim_color[k] : kind == 2 ? IW_GREEN : (kind == 0 || iw_idle) ? IW_PANEL_GREY : IW_BLACK;
             iw_round_box(x0, y0, w, h, bg);
             iw_kind[k] = kind;
             iw_cell_anim[k] = kind == 1 ? iw_anim_color[k] : 0xFFFFu;
@@ -477,7 +508,7 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
 
         if (kind == 1 && iw_cell_anim[k] != iw_anim_color[k]) {
             uint8_t ty = has_extra ? (uint8_t)(y0 + 6u) : (uint8_t)(y0 + (h - 16u) / 2u);
-            uint8_t ey = (uint8_t)(y0 + 27u);
+            uint8_t ey = (uint8_t)(y0 + (iw_idle ? (row ? 22u : 25u) : 27u));
             uint16_t bg = iw_anim_color[k];
 
             /* Update the cell background while leaving every lit text pixel
@@ -488,8 +519,8 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
         }
 
         {
-            uint16_t bg = kind == 1 ? iw_anim_color[k] : kind == 2 ? IW_GREEN : IW_BLACK;
-            uint16_t fg = kind == 3 ? 0x4A69u : kind == 2 ? IW_BLACK : IW_WHITE;
+            uint16_t bg = kind == 1 ? iw_anim_color[k] : kind == 2 ? IW_GREEN : (kind == 0 || iw_idle) ? IW_PANEL_GREY : IW_BLACK;
+            uint16_t fg = kind == 2 ? IW_BLACK : IW_WHITE;
             uint8_t changed_v = 0, changed_extra = 0, j;
             for (j = 0; j < 10; j++) {
                 if (iw_text[k][j] != v[j]) changed_v = 1;
@@ -499,25 +530,23 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
                 if (v[0]) {
                     uint8_t tw = (uint8_t)(slen(v) * 6);
                     uint8_t ty = has_extra ? (uint8_t)(y0 + 6u) : (uint8_t)(y0 + (h - 16) / 2);
-                    /* The idle banner owns y=27..51; do not draw the lower-row voltage over it. */
-                    if (!(iw_idle && row && ty < 52u))
-                        lcd_text((uint8_t)(x0 + (w - tw) / 2), ty, v, 1, 2, fg, bg);
-                } else if (!(iw_idle && row)) {
+                    lcd_text((uint8_t)(x0 + (w - tw) / 2), ty, v, 1, 2, fg, bg);
+                } else {
                     lcd_fill((uint8_t)(x0 + 2), (uint8_t)(y0 + 3), (uint8_t)(w - 4), (uint8_t)(h - 6), bg);
                 }
                 { uint8_t z; for (z = 0; z < 10; z++) iw_text[k][z] = v[z]; }
             }
             if (changed_extra) {
-                /* The ticker owns a fixed 10-pixel strip. Clear the whole strip
-                 * before drawing, so old glyph pixels can never survive a change.
-                 * The upper strip is part of the idle popup and must not be touched. */
-                if (!(iw_idle && !row)) {
-                    lcd_fill((uint8_t)(x0 + 2u), (uint8_t)(y0 + 26u),
+                /* Clear the metric strip before drawing to prevent stale glyph pixels. */
+                {
+                    lcd_fill((uint8_t)(x0 + 2u),
+                             (uint8_t)(y0 + (iw_idle ? (row ? 21u : 24u) : 26u)),
                              (uint8_t)(w - 4u), 10u, bg);
                     if (extra[0]) {
                         uint8_t new_w = (uint8_t)(slen(extra) * 6u);
                         lcd_text((uint8_t)(x0 + (w - new_w) / 2u),
-                                 (uint8_t)(y0 + 27u), extra, 1, 1, fg, bg);
+                                 (uint8_t)(y0 + (iw_idle ? (row ? 22u : 25u) : 27u)),
+                                 extra, 1, 1, fg, bg);
                     }
                 }
                 { uint8_t z; for (z = 0; z < 10; z++) iw_extra[k][z] = extra[z]; }
@@ -527,28 +556,6 @@ void ui_inertia_step(const ui_state_t *s, uint8_t page)
     }
     }
 
-    if (iw_idle) {
-        uint8_t battery_mask = s->present;
-        uint8_t any_battery = battery_mask != 0;
-
-        /* The idle screen has no cell animation underneath the banner.
-         * Draw it only when battery presence changes; repeated full text
-         * redraws were making the popup appear to flicker. */
-        if (iw_banner != (uint8_t)(battery_mask + 1)) {
-            lcd_fill(0, 27, LCD_PX_W, 25, IW_BLACK);
-            iw_banner = (uint8_t)(battery_mask + 1);
-
-            if (any_battery) {
-                iw_round_box(31, 27, 98, 25, IW_GREEN);
-                lcd_text(35, 32, "HOLD START/STOP", 1, 1, IW_BLACK, IW_GREEN);
-                lcd_text(53, 41, "TO CHARGE", 1, 1, IW_BLACK, IW_GREEN);
-            } else {
-                iw_round_box(31, 27, 98, 25, IW_PINK);
-                lcd_text(44, 32, "NO BATTERIES", 1, 1, IW_WHITE, IW_PINK);
-                lcd_text(56, 40, "DETECTED", 1, 1, IW_WHITE, IW_PINK);
-            }
-        }
-    }
 }
 
 

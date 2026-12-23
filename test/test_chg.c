@@ -68,7 +68,7 @@ static void step(bench_t *b)
         }
         b->amps[p] = a;
         b->cell[p].q += a * 0.0045;
-        v = ocv(&b->cell[p]) + a * b->cell[p].r;
+        v = ocv(&b->cell[p]) + a * (b->cell[p].r + 0.075);
         b->in.v_now[p] = (uint16_t)(v / VPC);
         b->in.i_now[p] = (uint16_t)(fabs(a) / IPC);
     }

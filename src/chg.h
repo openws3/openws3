@@ -67,6 +67,7 @@ typedef struct {
     uint8_t  est[NPORTS];        /* 1 = net includes that estimate */
     uint16_t v_start[NPORTS];    /* the cell's voltage once the probe has settled (vu); 0 until then */
     uint16_t ir_mohm[NPORTS];   /* estimated series resistance in mOhm; 0xFFFF until the bleed-load test has run */
+    uint16_t ir_dbg_base[NPORTS], ir_dbg_loaded[NPORTS], ir_dbg_drop[NPORTS];
 } chg_out_t;
 
 /* a net count in whole mAh, towards zero */
