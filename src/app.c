@@ -41,7 +41,8 @@ static int16_t  XD rail_duty;
 static uint16_t XD bg_ref;                     /* slow baseline of the bandgap count: a jump away from it = a supply glitch */
 static uint8_t  XD lcd_cnt, bg_quiet;
 static uint8_t  XD stack_free, stack_div;     /* the stack's never-used bytes, read about once a second */
-static uint8_t  XD screen, text_row;          /* text_row: the row of the menu / diagnostics drawn next */
+static uint8_t  XD screen, text_row;
+static uint8_t  XD iw_page;             /* 1 = settings, 2 = six-port dashboard */          /* text_row: the row of the menu / diagnostics drawn next */
 static uint8_t  XD fatal_code, cond;          /* sup.h SF_* latched until the power is cycled; the condition now (SF_* or STOP_*), 0 = none */
 static uint8_t  XD test_ok, test_tries;       /* the rail self-test: passed, failed so far */
 static uint32_t XD test_at;                   /* ms: the next try */
@@ -125,10 +126,11 @@ static uint8_t selftest(void)
 void app_boot(void)
 {
     uint8_t n;
+    iw_page = 1;
 
     cfg_load();                                      /* flash reads are safe before anything is powered */
     th_set(settings.theme); apply_limits();
-    input_reset(); buzz_reset(); buzz_enable(settings.sound);
+    input_reset(); buzz_reset(); buzz_sounds(settings.button_sound, settings.complete_sound);
 
     tctx.out = &cout; tctx.in = &cin; tctx.sup = &sout; tctx.rail_duty = &rail_duty;
     tctx.screen = &screen; tctx.run = &run; tctx.rail_hold = &rail_hold; tctx.strap = &strap;
@@ -156,7 +158,7 @@ void app_boot(void)
     lcd_init();
     ui_splash();
     buzz_play(PAT_BOOT);
-    hal_delay_ms(1000);
+    hal_delay_ms(2000);
 
     sup_reset();
 
@@ -178,9 +180,21 @@ static void save_later(void) { save_at = hal_ms() + SAVE_DELAY_MS; if (!save_at)
 
 static uint8_t start_run(void)
 {
+    uint8_t k, any_battery = 0;
+
     if (save_at) save_main();
     if (run || sout.stop != STOP_NONE || fatal_code || !test_ok) return 0;
-    run = 1; stop_reason = 0; chg_init(); lim_reset();
+
+    for (k = 0; k < NPORTS; k++) {
+        if (cout.v[k] >= V_DEAD) {
+            any_battery = 1;
+            break;
+        }
+    }
+
+    if (!any_battery) return 0;
+
+    run = 1; stop_reason = 0; chg_start(); lim_reset();
     return 1;
 }
 
@@ -189,6 +203,7 @@ static void show(uint8_t s)
 {
     screen = s; text_row = 0;
     if (s == SCR_DEV) ui_message(R_BAD, "DEV MODE", "HOLD BOTH KEYS TO EXIT", 0, 0);
+    else if (s == SCR_MENU) ui_menu_init();
     else ui_text_enter();
 }
 
@@ -220,12 +235,12 @@ static uint8_t set_item(uint8_t item, uint8_t v)
     case 1: if (cfg_valid_vmin(v) != v) return 0; settings.vmin = v; break;
     case 2: if (v > 1) return 0; settings.vcut = v; break;
     case 3: if (cfg_valid_lmode(v) != v) return 0; settings.lmode = v; break;
-    case 4: if (v > 1) return 0; settings.sound = v; break;
+    case 4: if (v > 1) return 0; settings.button_sound = settings.complete_sound = v; break;
     case 5: if (cfg_valid_theme(v) != v) return 0; settings.theme = v; break;
     case 6: if (v > 1) return 0; settings.usb_off = v; break;
     default: return 0;
     }
-    buzz_enable(settings.sound);
+    buzz_sounds(settings.button_sound, settings.complete_sound);
     if (settings.usb_off) hal_profile(0);
     if (settings.theme != th_get()) { th_set(settings.theme); ui_main_init(); }
     apply_limits();
@@ -269,7 +284,8 @@ static void usb_service(void)
 
 static void menu_enter(void)
 {
-    menu_open(run);
+    menu_open();
+    ui_menu_init();
     show(SCR_MENU);
 }
 
@@ -281,29 +297,32 @@ static void menu_leave(void)
     ui_main_init();
 }
 
-/* the beep and the close for a menu-like mode; MA_DIAG opens the diagnostics (only the menu can) */
-static void mode_result(uint8_t a, void (*open)(void), void (*leave)(void))
+/* shared result handling for the per-port settings mode */
+static void mode_result(uint8_t a, void (*leave)(void))
 {
     if (a == MA_LOCKED) buzz_play(PAT_ERROR);
-    else if (a == MA_DIAG && open) { open(); buzz_play(PAT_KEY); }
     else if (a == MA_EXIT) { leave(); buzz_play(PAT_KEY); }
     else if (a) buzz_play(PAT_KEY);
 }
 
-static void diag_open(void) { show(1); }
-
-static void menu_key(uint8_t ev)  { mode_result(menu_event(ev), diag_open, menu_leave); }
+static void menu_key(uint8_t ev)
+{
+    uint8_t result = menu_event(ev);
+    buzz_sounds(settings.button_sound, settings.complete_sound);
+    if (result == MA_EXIT) menu_leave();
+    if (result == MA_EXIT || result == MA_CHANGED) buzz_play(PAT_KEY);
+}
 
 /* the port settings mode on the main screen: drawn over it, saved when it closes */
 static void ports_enter(void) { portset_open(run); screen = SCR_PORTS; ui_main_init(); }
 static void ports_leave(void) { cfg_save(); screen = 0; ui_main_init(); }
 
-static void ports_key(uint8_t ev) { mode_result(portset_event(ev), 0, ports_leave); }
+static void ports_key(uint8_t ev) { mode_result(portset_event(ev), ports_leave); }
 
 static void handle_buttons(void)
 {
     uint8_t ev;
-    input_style(screen ? IS_NAV : IS_MAIN);
+    input_style(screen == SCR_MENU ? IS_MAIN : screen ? IS_NAV : IS_MAIN);
     while ((ev = input_get()) != EV_NONE) {
         if (screen == SCR_DEV) { if (ev == EV_BACK) dev_leave(); continue; }     /* the buttons are only watched (page 3) */
         if (screen == SCR_MENU) { menu_key(ev); continue; }
@@ -318,31 +337,29 @@ static void handle_buttons(void)
             if (ev == EV_OK) { menu_enter(); buzz_play(PAT_KEY); }
             continue;
         }
+        /* Inertia controls: short chord opens per-port settings; long chord opens the four-option menu. */
         switch (ev) {
         case EV_B1:
-            if (!run) {
-                settings.cur = cal_ma_step_up(settings.cur);
-                buzz_play(PAT_KEY);
-                save_later();
-            }
+            if (!run) { settings.cur = cal_ma_step_up(settings.cur); buzz_play(PAT_KEY); save_later(); }
             break;
         case EV_B1_LONG:
             if (run) stop_run(STOP_USER); else start_run();
             buzz_play(PAT_KEY);
             break;
-        case EV_OK: menu_enter(); buzz_play(PAT_KEY); break;
-        case EV_B2_LONG: ports_enter(); buzz_play(PAT_KEY); break;
         case EV_B2:
-            if (run) {                                   /* charging: the line under the voltage shows one item: current, target, mAh; the items take turns again after VIEW_MS */
-                view = (uint8_t)(view % 3 + 1); view_at = hal_ms();
-                buzz_play(PAT_KEY);
-            } else {                                  /* no voltage change while charging */
-                settings.volt = (uint8_t)((settings.volt + 1) % NVOLTS);
-                buzz_play(PAT_KEY);
-                save_later();
-            }
+            if (!run) { settings.volt = (uint8_t)((settings.volt + 1) % NVOLTS); save_later(); }
+            buzz_play(PAT_KEY);
             break;
+        case EV_B2_LONG:
+            if (iw_page == 2 && run) stop_run(STOP_USER);
+            iw_page = iw_page == 1 ? 2 : 1;
+            ui_inertia_init(iw_page);
+            buzz_play(PAT_KEY);
+            break;
+        case EV_OK: ports_enter(); buzz_play(PAT_KEY); break;
+        case EV_BACK: menu_enter(); buzz_play(PAT_KEY); break;
         }
+        continue;
     }
 }
 
@@ -396,11 +413,11 @@ static void mode_pass(void)
         portset_context(run);
         if (portset_pass() == MA_EXIT) ports_leave();
     } else if (screen && screen != SCR_DEV) {
-        buzz_enable(settings.sound);
+        buzz_sounds(settings.button_sound, settings.complete_sound);
         if (settings.usb_off) hal_profile(0);        /* DISABLE USB POWER takes effect at once; turning it off again waits for the next start */
         if (settings.theme != th_get()) { th_set(settings.theme); show(screen); }   /* repaint the menu in the new colours */
         apply_limits();
-        menu_context(run);
+
     }
 }
 
@@ -449,12 +466,16 @@ static void charge_pass(void)
     uint8_t k;
     for (k = 0; k < NPORTS; k++) { cin.v_now[k] = adc_now(port_v_ch(k)); cin.i_now[k] = adc_now(port_i_ch(k)); }
     cin.rail = adc_get(ADC_RAIL);
-    cin.tgt = sup_target(settings.volt); cin.setpoint = sup_setpoint(settings.volt); cin.run = run;
+    cin.tgt = sup_target(settings.volt); cin.setpoint = sup_setpoint(settings.volt); cin.run = run; cin.ir_enable = 1;
     for (k = 0; k < NPORTS; k++) { cin.iset[k] = portset_current(k); cin.en[k] = portset_on(k); }
     if (rail_hold) { outputs_off(); chg_cut(); return; }
     chg_pass(&cin, &cout);
 
-    if (!run) { outputs_off(); return; }
+    if (!run) {
+        for (k = 0; k < NPORTS; k++) { hal_pwm(k, 0); hal_sw(k, cout.sw[k]); }
+        hal_global(0);                              /* independent IR test only uses the per-port bleed switch */
+        return;
+    }
     for (on = k = 0; k < NPORTS; k++) on |= cout.state[k] == PS_CHARGE;
     hal_global(on);                                  /* the port path is connected only while a port charges: a cell above the rail would feed it */
     for (k = 0; k < NPORTS; k++) {
@@ -469,6 +490,9 @@ static void charge_pass(void)
 static void ui_fill(void)
 {
     uint8_t k;
+    static uint32_t XD progress_at;
+    static uint8_t XD progress_cache[NPORTS], progress_valid;
+    uint32_t now_ms;
     ui.run = run; ui.volt = settings.volt; ui.iset = settings.cur; ui.vin = sin.vin; ui.tgt = cin.tgt; ui.alarm = alarm_ui == STOP_VLIM ? STOP_VLIM : STOP_NONE;      /* the others are screens of their own */
     ui.blink = (uint8_t)((hal_ms() >> 9) & 1);
     ui.tphase = (uint8_t)(((hal_ms() >> 10) & 3) == 3);
@@ -476,9 +500,84 @@ static void ui_fill(void)
     ui.view = view;
     ui.slot = (uint8_t)((uint16_t)(hal_ms() >> 10) % 12);            /* 12 = 2 x 3 x 2: a tile with 2, 3 or 4 items gives each the same turns */
     ui.usb_off = settings.usb_off;
+    ui.charge_progress = settings.charge_progress;
+    ui.cell_resistance = settings.cell_resistance;
     ui.ps = screen != SCR_PORTS ? 0 : portset_editing() ? 2 : 1; ui.sel = portset_port(); ui.locked = portset_locked();
+    {
+        static uint16_t XD peak[NPORTS];
+        static uint8_t XD low_count[NPORTS], removed;
+        ui.present = 0;
+        for (k = 0; k < NPORTS; k++) {
+            uint16_t raw = adc_now(port_v_ch(k));
+            uint8_t bit = (uint8_t)(1u << k);
+
+            if (raw < V_DEAD) {
+                peak[k] = 0;
+                low_count[k] = 0;
+                removed &= (uint8_t)~bit;
+            } else if (removed & bit) {
+                if ((uint32_t)raw * 100u > (uint32_t)peak[k] * 85u) {
+                    removed &= (uint8_t)~bit;
+                    peak[k] = raw;
+                }
+            } else if (raw > peak[k]) {
+                peak[k] = raw;
+                low_count[k] = 0;
+            } else if (peak[k] && (uint32_t)raw * 100u < (uint32_t)peak[k] * 70u) {
+                if (++low_count[k] >= 3) removed |= bit;
+            } else {
+                low_count[k] = 0;
+            }
+
+            if (raw >= V_DEAD && !(removed & bit))
+                ui.present |= bit;
+        }
+    }
+    {
+        now_ms = hal_ms();
+        if (!progress_valid || (uint32_t)(now_ms - progress_at) >= 250u) {
+            progress_at = now_ms;
+            progress_valid = 1;
+            for (k = 0; k < NPORTS; k++) {
+                uint16_t now_v = cout.v[k], target = cin.tgt;
+                uint16_t low = (uint16_t)(3000UL * 4096UL / 4500UL);
+                uint16_t high = sup_target(VOLT_4_35);
+                uint16_t n, d;
+
+                /* Use fixed voltage references, not the voltage seen when this cell was inserted.
+                   That makes the percentage comparable between cells and avoids tiny start-to-target
+                   spans exaggerating normal ADC noise. It is voltage progress, not state of charge. */
+                /* 100% is reserved for the controller's actual FULL state.
+                   Voltage progress can reach the target before the rest/bleed
+                   checks have accepted the cell, so cap every active state at 99%. */
+                if (cout.state[k] == PS_FULL) {
+                    progress_cache[k] = 100;
+                } else if (settings.volt == VOLT_3_80 || settings.volt == VOLT_3_85) {
+                    if (now_v >= high) progress_cache[k] = 0;
+                    else if (now_v <= target) progress_cache[k] = 99;
+                    else {
+                        n = (uint16_t)(high - now_v) * 25u;
+                        d = (uint16_t)((high - target) >> 2);
+                        progress_cache[k] = (uint8_t)(n / d);
+                        if (progress_cache[k] > 99u) progress_cache[k] = 99u;
+                    }
+                } else {
+                    if (now_v <= low) progress_cache[k] = 0;
+                    else if (now_v >= target) progress_cache[k] = 99;
+                    else {
+                        n = (uint16_t)(now_v - low) * 25u;
+                        d = (uint16_t)((target - low) >> 2);
+                        progress_cache[k] = (uint8_t)(n / d);
+                        if (progress_cache[k] > 99u) progress_cache[k] = 99u;
+                    }
+                }
+            }
+        }
+    }
     for (k = 0; k < NPORTS; k++) {
         ui.state[k] = cout.state[k]; ui.v[k] = cout.v[k]; ui.i[k] = cout.i[k]; ui.parked[k] = (uint8_t)(cout.held[k] == 2);
+        ui.ir_mohm[k] = cout.ir_mohm[k];
+        ui.progress[k] = progress_cache[k];
         ui.set[k] = portset_get(k); ui.want[k] = cin.iset[k];
         ui.mah[k] = chg_mah(cout.net[k]);
     }
@@ -493,6 +592,10 @@ static void dbg_fill(void)
     for (n = 0; n < NPORTS; n++) {
         dbg_view.v[n] = cout.v[n]; dbg_view.i[n] = cout.i[n]; dbg_view.duty[n] = cout.duty[n];
         dbg_view.state[n] = cout.state[n]; dbg_view.sw[n] = cout.sw[n]; dbg_view.held[n] = cout.held[n];
+        dbg_view.ir_mohm[n] = cout.ir_mohm[n];
+        dbg_view.ir_base[n] = cout.ir_dbg_base[n];
+        dbg_view.ir_loaded[n] = cout.ir_dbg_loaded[n];
+        dbg_view.ir_drop[n] = cout.ir_dbg_drop[n];
     }
     dbg_view.rail = cin.rail; dbg_view.rail_duty = (uint16_t)rail_duty; dbg_view.vin = sin.vin; dbg_view.bandgap = sin.bandgap;
     dbg_view.run = run; dbg_view.stop = stop_reason; dbg_view.alarm = alarm_ui;
@@ -504,22 +607,23 @@ static void dbg_fill(void)
 static void display_pass(void)
 {
     ui_fill();
+    if (run && ui.present == 0) {
+        stop_run(STOP_USER);
+        ui.run = 0;
+    }
     if (screen && screen != SCR_MENU && screen != SCR_PORTS) {
         dbg_fill();
         ui_text_row(text_row, dbg_text(screen, text_row), text_row == 0 ? th(R_INFO) : th(R_TEXT));
         if (++text_row == DBG_ROWS) text_row = 0;
         cond_forget();
     } else if (screen == SCR_MENU) {
-        static const char * XD t;
-        t = menu_text(text_row);
-        ui_text_row(text_row, t, t[0] == '>' ? th(R_GOOD) : t[0] == '*' ? th(R_WARN) : text_row == 0 ? th(R_INFO) : text_row == MENU_ROWS - 1 ? th(R_DIM) : th(R_TEXT));
-        if (++text_row == MENU_ROWS) text_row = 0;
+        ui_menu_step(menu_selected(), menu_values());
         cond_forget();
     } else if (cond && screen == 0) {
         cond_show(cond);                             /* the screen of the condition replaces the main screen */
     } else {
         if (cond_shown()) { cond_forget(); ui_main_init(); }              /* the condition is over: the main screen again */
-        ui_main_step(&ui);                               /* one element per pass: at the bus rate a big one takes ~5 ms */
+        ui_inertia_step(&ui, iw_page);                    /* compact settings or six-port dashboard */
     }
 }
 

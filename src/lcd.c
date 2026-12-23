@@ -6,6 +6,7 @@
 #include "lcd.h"
 #include "hal.h"
 #include "font.h"
+#include "inertia_logo.h"
 
 __sbit __at (0xB5) SDA;
 __sbit __at (0xB7) SCL;
@@ -118,8 +119,82 @@ void lcd_fill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color)
     CS = 1;
 }
 
+void lcd_bitmap(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t stride, const CODE uint8_t *data, uint16_t fg)
+{
+    uint8_t row, col, start;
+    const CODE uint8_t *line = data;
+    for (row = 0; row < h; row++, line += stride) {
+        col = 0;
+        while (col < w) {
+            while (col < w && !(line[col >> 3] & (0x80u >> (col & 7)))) col++;
+            start = col;
+            while (col < w && (line[col >> 3] & (0x80u >> (col & 7)))) col++;
+            if (col > start)
+                lcd_fill((uint8_t)(x + start), (uint8_t)(y + row), (uint8_t)(col - start), 1, fg);
+        }
+    }
+}
+
 /* the small letters, a column per byte, bit 0 = the top of five rows: M, A, H */
 static const CODE uint8_t SMALL[9] = { 0x1F, 0x06, 0x1F,  0x1E, 0x05, 0x1E,  0x1F, 0x04, 0x1F };
+
+/* Draw only lit font pixels; leave the existing cell background untouched. */
+void lcd_text_transparent(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint16_t fg)
+{
+    uint8_t col[5], c, r, i, start, on;
+    if (!sx || !sy) return;
+    for (; *s; s++, x += (uint8_t)(6u * sx)) {
+        c = (uint8_t)*s;
+        if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
+        if (c < FONT_FIRST || c > FONT_LAST) c = ' ';
+        for (i = 0; i < 5; i++) col[i] = font5x7[(uint8_t)(c - FONT_FIRST) * 5u + i];
+        for (r = 0; r < 7; r++) {
+            i = 0;
+            while (i < 5) {
+                while (i < 5 && !((col[i] >> r) & 1u)) i++;
+                start = i;
+                while (i < 5 && ((col[i] >> r) & 1u)) i++;
+                on = (uint8_t)(i - start);
+                if (on) lcd_fill((uint8_t)(x + start * sx), (uint8_t)(y + r * sy),
+                                 (uint8_t)(on * sx), sy, fg);
+            }
+        }
+    }
+}
+
+/* Repaint every non-glyph pixel in each 6x8 character cell, including
+ * the spacing column and bottom row, preserving the foreground strokes. */
+static uint8_t glyph_on(uint8_t i, uint8_t r, uint8_t *col)
+{
+    if (i >= 5u || r >= 7u) return 0;
+    return (uint8_t)((col[i] >> r) & 1u);
+}
+
+void lcd_text_transparent_bg(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint16_t bg)
+{
+    uint8_t col[5], ch, r, i, start, run;
+    if (!sx || !sy) return;
+    for (; *s; s++, x += (uint8_t)(6u * sx)) {
+        ch = (uint8_t)*s;
+        if (ch >= 'a' && ch <= 'z') ch -= 'a' - 'A';
+        if (ch < FONT_FIRST || ch > FONT_LAST) ch = ' ';
+        for (i = 0; i < 5u; i++) col[i] = font5x7[(uint8_t)(ch - FONT_FIRST) * 5u + i];
+        for (r = 0; r < 8u; r++) {
+            i = 0;
+            while (i < 6u) {
+                /* Skip lit glyph pixels, which must remain untouched. */
+                while (i < 6u && glyph_on(i, r, col)) i++;
+                start = i;
+                /* Repaint this complete run of background pixels. */
+                while (i < 6u && !glyph_on(i, r, col)) i++;
+                run = (uint8_t)(i - start);
+                if (run)
+                    lcd_fill((uint8_t)(x + start * sx), (uint8_t)(y + r * sy),
+                             (uint8_t)(run * sx), sy, bg);
+            }
+        }
+    }
+}
 
 void lcd_text(uint8_t x, uint8_t y, const char *s, uint8_t sx, uint8_t sy, uint16_t fg, uint16_t bg)
 {

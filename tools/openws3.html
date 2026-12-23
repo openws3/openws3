@@ -295,6 +295,11 @@ sudo udevadm control --reload-rules</pre>
       firmware until it is set to 0 and the bleed switch off. The plot shows the current over the last 10 s.</p>
   </section>
   <section class="card adv fwonly mononly">
+    <h2>Internal resistance test</h2>
+    <div class="kv" id="ir"></div>
+    <p class="hint">Last independent test per port. BASE, LOAD and DROP are filtered voltage counts. IR is calculated as 18,000 × DROP ÷ LOAD (mΩ).</p>
+  </section>
+  <section class="card adv fwonly mononly">
     <h2>Events</h2>
     <ol id="log"></ol>
   </section>
@@ -340,7 +345,7 @@ const PHASE = { 1: 'waiting for the rail', 2: 'splash', 3: 'VCC check', 4: 'rail
 const LMODE = ['equal', 'CH1 first', 'high V first'];
 const P_NONE = 10000;                                // page 2: budget value meaning "no limit"
 
-let dev = null, kind = '', fw = null, busy = false, pickLoader = null, p1 = null, p2 = null, p3 = null, p4 = null, out = null;
+let dev = null, kind = '', fw = null, busy = false, pickLoader = null, p1 = null, p2 = null, p3 = null, p4 = null, p5 = null, out = null;
 const events = [];                                   // the monitor's log, newest first
 let nrx = 0, lastRx = 0, sending = false, dirty = false, beep = 0, seq = 1, msg = '', reopening = false, leaving = false, entering = false;
 const hist = [...Array(6)].map(() => []);
@@ -377,6 +382,9 @@ function parse(dv) {
     if (entering && inDev()) { entering = false; startOutputs(); }   // only after our own Enter: never take over another host's session
   } else if (r[3] === 4) {
     p4 = { net: six(k => (u32(8 + 4 * k) | 0) / NET_PER_MAH), vStart: six(k => u16(32 + 2 * k) * V), est: six(k => r[44 + k]) };
+  } else if (r[3] === 5) {
+    p5 = { base: six(k => u16(8 + 2 * k)), loaded: six(k => u16(20 + 2 * k)),
+           drop: six(k => u16(32 + 2 * k)), ir: six(k => u16(44 + 2 * k)) };
   }
 }
 const inDev = () => p1 && p1.screen === SCR_DEV;
@@ -467,14 +475,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function connect(d) {
   dev = d; kind = d.productId === PID ? 'fw' : 'isp';
   if (!dev.opened) await dev.open();
-  p1 = p2 = p3 = p4 = out = null; ispRx.length = 0; updAsked = updSkipped = false;
+  p1 = p2 = p3 = p4 = p5 = out = null; ispRx.length = 0; updAsked = updSkipped = false;
   dev.addEventListener('inputreport', kind === 'fw' ? onReport : ispOnReport);
   lastRx = performance.now();
   $('conn').textContent = 'connected: ' + (dev.productName || 'OpenWS3');
   fwShow();
 }
 function disconnected() {
-  dev = null; kind = ''; p1 = p2 = p3 = p4 = out = null; syncControls(); fwShow();
+  dev = null; kind = ''; p1 = p2 = p3 = p4 = p5 = out = null; syncControls(); fwShow();
 }
 async function reopen() {                            // the telemetry stopped (a long-lived handle can wedge after an OUT report)
   if (reopening || !dev) return;
@@ -915,6 +923,11 @@ function renderMonitor() {
     if (p2 && document.activeElement !== p.pset && +p.pset.value !== p2.pset[k]) p.pset.value = p2.pset[k];
     spark(p.canvas, hist[k]);
   });
+  $('ir').innerHTML = six(k => {
+    const measured = p5 && p5.ir[k] !== 65535;
+    return item('P' + (k + 1), measured ? p5.ir[k] + ' mΩ' : 'Not measured',
+      measured ? 'BASE ' + p5.base[k] + ' · LOAD ' + p5.loaded[k] + ' · DROP ' + p5.drop[k] : 'BASE / LOAD / DROP pending');
+  }).join('');
   $('log').innerHTML = events.slice(0, 100).map(e => `<li><span class="num">${(e.ms / 1000).toFixed(1)} s</span>${e.text}</li>`).join('') ||
                        '<li class="lim">nothing yet: port state changes, finished and faulted ports and stops appear here</li>';
 }

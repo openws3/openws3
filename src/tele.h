@@ -1,5 +1,5 @@
 /*
- * USB telemetry (pages 1..3, layout in USB.md), built here once a control pass from the app's live state.
+ * USB telemetry (pages 1, 2, 4 and 5; page 3 in developer mode, layout in USB.md), built here once a control pass from the app's live state.
  * The app owns the source data (the charger and supervisor outputs, the screens, ...); it hands it over once,
  * at tele_init, as a context of pointers, so the packets always show what the app is doing without copying.
  */

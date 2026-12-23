@@ -37,6 +37,7 @@ typedef struct {
     uint16_t setpoint;           /* rail setpoint S of that voltage */
     uint8_t  iset[NPORTS];       /* per-port current setting (iu) */
     uint8_t  run;                /* charging requested */
+    uint8_t  ir_enable;          /* run the independent per-port IR check while idle or charging */
     uint8_t  en[NPORTS];         /* the port takes part in the run (0: it stays idle, its output off) */
     /* the user limits' gate (limits.h) */
     uint8_t  lim;                /* a limit is in force: a duty rises at most one count per pass, and only on the ports in rise */
@@ -65,12 +66,15 @@ typedef struct {
                                     it stops at +-CHG_NET_MAX */
     uint8_t  est[NPORTS];        /* 1 = net includes that estimate */
     uint16_t v_start[NPORTS];    /* the cell's voltage once the probe has settled (vu); 0 until then */
+    uint16_t ir_mohm[NPORTS];   /* estimated series resistance in mOhm; 0xFFFF until the bleed-load test has run */
+    uint16_t ir_dbg_base[NPORTS], ir_dbg_loaded[NPORTS], ir_dbg_drop[NPORTS];
 } chg_out_t;
 
 /* a net count in whole mAh, towards zero */
 int16_t chg_mah(int32_t net);
 
 void chg_init(void);
+void chg_start(void);              /* start a new run, retaining the last IR reading */
 void chg_pass(const chg_in_t XD *in, chg_out_t XD *out);
 void chg_abort(void);            /* drop everything to the idle state (stop) */
 void chg_cut(void);              /* rail trip: duties to zero and the soft ramp restarts, port states and timers are kept */

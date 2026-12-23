@@ -40,8 +40,13 @@ typedef struct {
     uint16_t duty;               /* PWM compare, 0..PWM_PERIOD */
     uint8_t  sw;                 /* switch pin: 0 = charge path, 1 = bleed path */
     uint16_t v, i;               /* filtered readings: port voltage (vu), current (iu) */
-    uint16_t v_rest;             /* REST / BLEED: the voltage it started from */
-    uint8_t  t_bleed, drop;      /* BLEED: passes so far; how far the bleed load pulls the reading below the resting voltage (vu) */
+    uint16_t v_rest, v_sum;      /* REST / BLEED: resting voltage and measurement accumulator */
+    uint8_t  t_bleed;             /* BLEED: passes so far */
+    uint16_t drop;              /* BLEED: voltage drop under load (vu) */
+    uint16_t ir_mohm;           /* last bleed-load resistance estimate; 0xFFFF until measured */
+    uint16_t ir_sum, ir_base;   /* independent IR test accumulators */
+    uint16_t ir_dbg_base, ir_dbg_loaded, ir_dbg_drop;
+    uint8_t  ir_phase, ir_count;
     uint8_t  iset;               /* working current setting */
     uint8_t  ramp, ramp_div;     /* soft start: in the ramp, and passes until its next step */
     uint16_t t_tail, t_open, t_rest, t_full, t_probe, t_gone;    /* passes each condition has held, see the T_* defines */
@@ -60,6 +65,7 @@ static const chg_in_t XD *IN;
 static uint8_t XD K;
 static uint8_t XD *EV;
 static uint8_t XD feeder;      /* a cell is far above the rail setpoint */
+static uint8_t XD ir_active;
 
 static void p_reset(port_t XD *p, uint8_t iset)
 {
@@ -76,13 +82,32 @@ void chg_init(void)
 {
     uint8_t k;
     chg_abort();                                       /* everything to the idle state */
-    for (k = 0; k < NPORTS; k++) { P[k].v = P[k].i = 0; P[k].net = 0; P[k].est = 0; P[k].v_start = 0; }     /* the filters and the counters start from zero */
+    for (k = 0; k < NPORTS; k++) {
+        P[k].v = P[k].i = 0; P[k].net = 0; P[k].est = 0; P[k].v_start = 0;
+        P[k].ir_mohm = 0xFFFFu;                       /* power-on: every connected cell gets a fresh test */
+        P[k].ir_dbg_base = P[k].ir_dbg_loaded = P[k].ir_dbg_drop = 0xFFFFu;
+    }
+}
+
+void chg_start(void)
+{
+    uint8_t k;
+    chg_abort();
+    for (k = 0; k < NPORTS; k++) {
+        P[k].v = P[k].i = 0;
+        P[k].net = 0; P[k].est = 0; P[k].v_start = 0;
+    }                                               /* reset run counters, retain each cell's IR */
 }
 
 void chg_abort(void)
 {
     uint8_t k;
-    for (k = 0; k < NPORTS; k++) p_reset(&P[k], 0);    /* keeps the filtered v, i */
+    for (k = 0; k < NPORTS; k++) {
+        p_reset(&P[k], 0);                             /* keeps the filtered v, i and last IR */
+        P[k].ir_phase = P[k].ir_count = 0;
+        P[k].ir_sum = P[k].ir_base = 0;
+    }
+    ir_active = 0xFFu;
     feeder = 0;
 }
 
@@ -132,7 +157,7 @@ static void gate(uint16_t d0)
 static uint8_t to_probe(void) { p_reset(&W, IN->iset[K]); return PS_PROBE; }
 static uint8_t to_rest(void)  { W.t_rest = 0; W.duty = 0; W.v_rest = W.v; return PS_REST; }
 static uint8_t to_wait(void)  { W.duty = 0; return PS_WAIT; }
-static uint8_t to_bleed(void) { W.duty = 0; W.v_rest = W.v; W.t_bleed = W.drop = 0; return PS_BLEED; }
+static uint8_t to_bleed(void) { W.duty = 0; W.v_rest = W.v; W.v_sum = 0; W.t_bleed = W.drop = 0; return PS_BLEED; }
 
 /* returns 1 if the cell is inside the FULL window used at probe/rest time */
 static uint8_t in_full_window(void) { return W.v >= IN->tgt - WIN_LO && W.v < IN->tgt + WIN_HI; }
@@ -240,17 +265,43 @@ static uint8_t st_full(void)
 
 static uint8_t st_bleed(void)
 {
+    uint16_t v_loaded, delta;
+    uint32_t r;
     W.duty = 0;
     if (W.v >= V_FAULT) return go_fault();
-    /* the load pulls the reading below the cell's own voltage by the series drop, and the cell springs back when it ends: measure
-       the drop once the reading has settled and end the bleed when the cell itself is down to the target, so the rest test finds
-       it in the window and does not bleed again */
+
+    /* Measure in three stages: average the unloaded voltage, let the bleed load settle,
+       then average the loaded voltage. This avoids deriving IR from a single transition
+       sample. Eight control passes per stage are about 36 ms each. */
     if (W.t_bleed < T_BLEED_SETTLE) {
-        if (++W.t_bleed == T_BLEED_SETTLE && W.v_rest > W.v) W.drop = W.v_rest - W.v > 255 ? 255 : (uint8_t)(W.v_rest - W.v);
-    } else if (W.v + W.drop <= IN->tgt) {
-        return to_rest();
+        W.v_sum += W.v;
+        if (++W.t_bleed == T_BLEED_SETTLE) {
+            W.v_rest = W.v_sum >> 3;
+            W.v_sum = 0;
+        }
+        return PS_BLEED;                            /* baseline stage: bleed switch remains off */
     }
+
     W.sw = 1;                                       /* bleeding: switch high, PWM off */
+    if (W.t_bleed < 2u * T_BLEED_SETTLE) {
+        W.t_bleed++;                                /* allow the loaded reading to settle */
+        return PS_BLEED;
+    }
+    if (W.t_bleed < 3u * T_BLEED_SETTLE) {
+        W.v_sum += W.v;
+        if (++W.t_bleed == 3u * T_BLEED_SETTLE) {
+            v_loaded = W.v_sum >> 3;
+            delta = W.v_rest > v_loaded ? (uint16_t)(W.v_rest - v_loaded) : 0u;
+            W.drop = delta;
+            r = v_loaded ? ((18000UL * W.drop) / v_loaded > 75UL ? (18000UL * W.drop) / v_loaded - 75UL : 0UL) : 0UL;
+            W.ir_mohm = r > 999u ? 999u : (uint16_t)r;
+        }
+        return PS_BLEED;
+    }
+
+    /* The cell springs back when the load ends: stop when its estimated resting voltage
+       is at the target, so the following rest test does not start another bleed. */
+    if (W.v + W.drop <= IN->tgt) return to_rest();
     return PS_BLEED;
 }
 
@@ -270,12 +321,26 @@ static void one_port(const chg_in_t XD *in, uint8_t k, uint8_t XD *ev)
     W.v = (uint16_t)((W.v + 3u * in->v_now[k]) >> 2);
     W.i = (uint16_t)((W.i + (uint32_t)in->i_now[k]) >> 1);
 
-    if (!in->run || !in->en[k]) { p_reset(&W, in->iset[k]); return; }
+    if (!in->run) {
+        W.v = in->v_now[k];  /* idle display and battery detection use the latest ADC reading */
+        p_reset(&W, in->iset[k]);
+        if (W.v < V_DEAD) { W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFFFu;
+        W.ir_dbg_base = W.ir_dbg_loaded = W.ir_dbg_drop = 0xFFFFu; W.v_start = 0; }
+        return;
+    }
+    if (!in->en[k]) {
+        p_reset(&W, in->iset[k]);
+        if (in->v_now[k] < V_DEAD) { W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFFFu;
+        W.ir_dbg_base = W.ir_dbg_loaded = W.ir_dbg_drop = 0xFFFFu; W.v_start = 0; }
+        return;
+    }
 
     /* cell present? (1.00 V).  Removal clears everything including a latched fault. */
     if (W.v < V_DEAD) {
-        if (W.st != PS_IDLE && ++W.t_gone >= T_REMOVED) p_reset(&W, in->iset[k]);
-        else if (W.st == PS_IDLE) W.iset = in->iset[k];
+        if (W.st != PS_IDLE && ++W.t_gone >= T_REMOVED) { p_reset(&W, in->iset[k]); W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFFFu;
+        W.ir_dbg_base = W.ir_dbg_loaded = W.ir_dbg_drop = 0xFFFFu; W.v_start = 0; }
+        else if (W.st == PS_IDLE) { W.iset = in->iset[k]; W.drop = W.t_bleed = 0; W.ir_mohm = 0xFFFFu;
+        W.ir_dbg_base = W.ir_dbg_loaded = W.ir_dbg_drop = 0xFFFFu; W.v_start = 0; }
         W.duty = 0; W.sw = 0;
         return;
     }
@@ -297,6 +362,69 @@ static void one_port(const chg_in_t XD *in, uint8_t k, uint8_t XD *ev)
     }
 }
 
+/* Independent IR check. Only one port is tested at a time. Its PWM is held at zero while the
+   18 ohm bleed is applied; the other ports and the shared charge enable are left alone. */
+static void ir_measure_pass(const chg_in_t XD *in, uint8_t k)
+{
+    uint16_t loaded, delta;
+    uint32_t r;
+
+    if (in->v_now[k] < V_DEAD) {
+        p_reset(&W, in->iset[k]);
+        W.ir_mohm = 0xFFFFu;
+        W.ir_dbg_base = W.ir_dbg_loaded = W.ir_dbg_drop = 0xFFFFu;
+        W.ir_phase = W.ir_count = 0;
+        W.ir_sum = W.ir_base = 0;
+        ir_active = 0xFFu;
+        return;
+    }
+
+    /* Keep the same filtered voltage/current streams as the charge controller. */
+    W.v = (uint16_t)((W.v + 3u * in->v_now[k]) >> 2);
+    W.v = (uint16_t)((W.v + 3u * in->v_now[k]) >> 2);
+    W.i = (uint16_t)((W.i + (uint32_t)in->i_now[k]) >> 1);
+    W.want = W.up = 0;
+    W.sw = 0;
+
+    if (W.ir_phase == 0) {                            /* allow a newly inserted cell to settle */
+        if (++W.ir_count >= T_BLEED_SETTLE) {
+            W.ir_count = 0;
+            W.ir_phase = 1;
+        }
+    } else if (W.ir_phase == 1) {                     /* unloaded baseline: 8 x 4.5 ms */
+        W.ir_sum += W.v;
+        if (++W.ir_count >= T_BLEED_SETTLE) {
+            W.ir_base = W.ir_sum >> 3;
+            W.ir_sum = 0;
+            W.ir_count = 0;
+            W.ir_phase = 2;
+        }
+    } else if (W.ir_phase == 2) {                     /* apply load and allow it to settle */
+        W.sw = 1;
+        if (++W.ir_count >= T_BLEED_SETTLE) {
+            W.ir_count = 0;
+            W.ir_sum = 0;
+            W.ir_phase = 3;
+        }
+    } else if (W.ir_phase == 3) {                     /* loaded average */
+        W.sw = 1;
+        W.ir_sum += W.v;
+        if (++W.ir_count >= T_BLEED_SETTLE) {
+            loaded = W.ir_sum >> 3;
+            delta = W.ir_base > loaded ? (uint16_t)(W.ir_base - loaded) : 0u;
+            r = loaded ? ((18000UL * delta) / loaded > 75UL ? (18000UL * delta) / loaded - 75UL : 0UL) : 0UL;
+            W.ir_mohm = r > 999u ? 999u : (uint16_t)r;
+            W.ir_dbg_base = W.ir_base;
+            W.ir_dbg_loaded = loaded;
+            W.ir_dbg_drop = delta;
+            W.ir_phase = W.ir_count = 0;
+            W.ir_sum = W.ir_base = 0;
+            W.sw = 0;
+            ir_active = 0xFFu;
+        }
+    }
+}
+
 /* the counters of chg_out_t, once a pass while running: a port with no cell starts again */
 static void tally(void) REENT
 {
@@ -310,6 +438,10 @@ static void tally(void) REENT
 static void publish(chg_out_t XD *out, uint8_t k) REENT
 {
     out->net[k] = W.net; out->est[k] = W.est; out->v_start[k] = W.v_start;
+    out->ir_mohm[k] = W.ir_mohm;
+    out->ir_dbg_base[k] = W.ir_dbg_base;
+    out->ir_dbg_loaded[k] = W.ir_dbg_loaded;
+    out->ir_dbg_drop[k] = W.ir_dbg_drop;
 }
 
 /* a feeder is the highest port voltage; every port counts, a disabled one too: its cell is connected all the same */
@@ -330,10 +462,30 @@ void chg_pass(const chg_in_t XD *in, chg_out_t XD *out)
     for (k = 0; k < NPORTS; k++) {
         out->event[k] = CE_NONE;
         W = P[k];
-        one_port(in, k, &out->event[k]);
-        if (in->run) tally();
-        P[k] = W;
-        out->duty[k] = W.duty;
+        {
+            uint8_t ir_override = 0;
+            if (ir_active == k) {
+                ir_measure_pass(in, k);
+                ir_override = 1;
+            } else {
+                one_port(in, k, &out->event[k]);
+                if (in->ir_enable && ir_active == 0xFFu &&
+                    W.ir_mohm == 0xFFFFu &&
+                    in->v_now[k] >= V_DEAD && in->v_now[k] < V_FAULT &&
+                    W.st != PS_BLEED && W.st != PS_FAULT) {
+                    ir_active = k;
+                    W.ir_phase = 0;
+                    W.ir_count = 0;
+                    W.ir_sum = W.ir_base = 0;
+                    W.ir_dbg_base = W.ir_dbg_loaded = W.ir_dbg_drop = 0xFFFFu;
+                    ir_measure_pass(in, k);
+                    ir_override = 1;
+                }
+            }
+            if (in->run && !ir_override) tally();
+            P[k] = W;
+            out->duty[k] = ir_override ? 0 : W.duty;
+        }
         out->sw[k] = W.sw;
         out->state[k] = W.st;
         out->want[k] = W.want;

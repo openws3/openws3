@@ -27,7 +27,10 @@ void cfg_validate(void)
     uint8_t k;
     settings.cur = cfg_valid_current(settings.cur);
     settings.volt = cfg_valid_volt(settings.volt);
-    settings.sound = cfg_valid_buzzer(settings.sound);
+    settings.button_sound = cfg_valid_buzzer(settings.button_sound);
+    settings.complete_sound = cfg_valid_buzzer(settings.complete_sound);
+    settings.charge_progress = settings.charge_progress == 1;
+    settings.cell_resistance = settings.cell_resistance == 1;
     settings.theme = cfg_valid_theme(settings.theme);
     settings.ilim = cfg_valid_ilim(settings.ilim);
     settings.vmin = cfg_valid_vmin(settings.vmin);

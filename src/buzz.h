@@ -9,7 +9,8 @@
 enum { PAT_NONE = 0, PAT_BOOT, PAT_KEY, PAT_DONE, PAT_ERROR, PAT_RAIL_ALARM };
 
 void    buzz_reset(void);
-void    buzz_enable(uint8_t on);            /* user setting: when off, tones are muted */
+void    buzz_enable(uint8_t on);            /* legacy global mute */
+void    buzz_sounds(uint8_t buttons, uint8_t complete);
 void    buzz_play(uint8_t pattern);         /* PAT_NONE stops */
 uint8_t buzz_busy(void);
 

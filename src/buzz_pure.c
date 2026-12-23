@@ -10,11 +10,12 @@ static const CODE seg_t p_error[] = { {277, 111}, {277, 0}, {0, 0} };           
 static const CODE seg_t p_rail[]  = { {125, 125}, {125, 125}, {125, 360}, {0, 0} };           /* triple blink (62 ms), then repeat */
 
 static const CODE seg_t *pat;
-static uint8_t  repeat, seg, in_off, enabled, tone_lvl;
+static uint8_t  repeat, seg, in_off, enabled, tone_lvl, button_enabled, done_enabled;
 static uint16_t left;
 
-void buzz_reset(void) { pat = 0; repeat = 0; seg = 0; in_off = 0; left = 0; tone_lvl = 0; enabled = 1; }
+void buzz_reset(void) { pat = 0; repeat = 0; seg = 0; in_off = 0; left = 0; tone_lvl = 0; enabled = 1; button_enabled = 1; done_enabled = 1; }
 void buzz_enable(uint8_t on) { enabled = on ? 1 : 0; }
+void buzz_sounds(uint8_t buttons, uint8_t complete) { button_enabled = buttons ? 1 : 0; done_enabled = complete ? 1 : 0; }
 uint8_t buzz_busy(void) { return pat != 0; }
 
 void buzz_play(uint8_t id)
@@ -27,6 +28,7 @@ void buzz_play(uint8_t id)
     case PAT_RAIL_ALARM: pat = p_rail; repeat = 1; break;
     default: pat = 0; return;
     }
+    if ((id == PAT_KEY && !button_enabled) || (id == PAT_DONE && !done_enabled)) { pat = 0; tone_lvl = 0; return; }
     seg = 0; in_off = 0; left = pat[0].on;
 }
 

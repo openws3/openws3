@@ -230,7 +230,7 @@ static void t_cfg(void)
     CHECK(cfg_valid_buzzer(0) == 0); CHECK(cfg_valid_buzzer(1) == 1);
     CHECK(cfg_valid_usb_off(1) == 1 && cfg_valid_usb_off(0) == 0 && cfg_valid_usb_off(0xFF) == 0);
     memset(&settings, 0xFF, sizeof settings); cfg_validate();                     /* erased page: the defaults */
-    CHECK(settings.cur == 21 && settings.volt == 0 && settings.sound == 1 && settings.theme == TH_CLASSIC);
+    CHECK(settings.cur == 21 && settings.volt == 0 && settings.button_sound == 1 && settings.complete_sound == 1 && settings.charge_progress == 0 && settings.cell_resistance == 0 && settings.theme == TH_CLASSIC);
     CHECK(settings.ilim == 0 && settings.vmin == 98 && settings.vcut == 0 && settings.lmode == LM_BY_CH);
     CHECK(settings.ch_cur[0] == 0 && settings.ch_cur[NPORTS - 1] == 0 && settings.ch_off == 0 && settings.usb_off == 0);
 }
@@ -311,7 +311,7 @@ static void t_dbg(void)
         while (t[n]) { if (t[n] < 32 || t[n] > 126) bad = 1; n++; }
         CHECK(n == DBG_COLS && !bad);
     }
-    CHECK(!strncmp(dbg_text(1, 0), "1/6 ", 4) && !strncmp(dbg_text(6, 0), "6/6 ", 4));
+    CHECK(!strncmp(dbg_text(1, 0), "1/7 ", 4) && !strncmp(dbg_text(7, 0), "7/7 ", 4));
 }
 
 /* a theme changes colours only: text must be readable on every background it is drawn on, the meaning colours must stay distinct */

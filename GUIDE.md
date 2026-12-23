@@ -186,7 +186,7 @@ While a run is going, **OK** on VOLTAGE or CURRENT does nothing and the bottom r
 
 ### Diagnostics
 
-DIAGNOSTICS opens six pages of raw readings for troubleshooting: power, port voltages, port currents, status, raw ADC values and the limits.
+DIAGNOSTICS opens seven pages of readings for troubleshooting: power, port voltages, port currents, status, raw ADC values, limits and the independent IR test.
 **B2** is the next page, **B1** the previous one, and **BACK** returns to the menu. You do not need them for normal use.
 The limits page (6) is the one worth knowing: it shows the estimated input current, the power budget and which ports are held (`H`) or waiting (`W`).
 

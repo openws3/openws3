@@ -67,7 +67,7 @@ def parse_dev(r):
 
 def parse(r):
     global _seen4
-    """decode one 64-byte telemetry report; None if it is not a complete one.  Pages 2, 3 and 4 (byte 3) only update `_lim` / `_dev` / `_chg`
+    """decode one 64-byte telemetry report; None if it is not a complete one.  Pages 2, 3 and 4 (byte 3) only update `_lim` / `_dev` / `_chg`; page 5 is ignored here
     and return None."""
     if len(r) != REPORT or r[0] != 0x57 or r[1] != 0x33 or r[2] == 0 or r[2] != r[63]:
         return None
@@ -83,6 +83,7 @@ def parse(r):
                     v_start=[u16(r, 32 + 2 * k) * V_PER_COUNT for k in range(6)],         # V; 0 = not yet
                     est=list(r[44:50]))                                                    # 1 = the net includes the bleed estimate
         return None
+    if r[3] == 5: return None                           # page 5: IR diagnostics (used by the browser monitor)
     f = r[8]
     return dict(
         version=r[3], fw=r[10], ms=struct.unpack_from('>I', r, 4)[0],

@@ -50,7 +50,7 @@ static void tele_limits(uint8_t ph, uint32_t ms)
         tele_put16(b, 42, sup_setpoint(settings.volt)); tele_put16(b, 44, sup_target(settings.volt));    /* vu */
         b[46] = *ctx.stack;
         b[47] = FW_PRE;
-        b[48] = settings.sound; b[49] = settings.theme; b[50] = settings.usb_off;
+        b[48] = settings.button_sound; b[49] = settings.theme; b[50] = settings.usb_off;
         b[51] = ctx.out->any_active;
         b[52] = ctx.sup->stop; b[54] = ctx.sup->fatal; b[55] = ctx.sup->stop == STOP_RAIL; b[56] = ctx.sup->fan;
     }
@@ -70,6 +70,28 @@ static void tele_charge(uint8_t ph, uint32_t ms) REENT
             tele_put32(b, 8 + 4 * k, (uint32_t)ctx.out->net[k]);
             tele_put16(b, 32 + 2 * k, ctx.out->v_start[k]);
             b[44 + k] = ctx.out->est[k];
+        }
+    }
+    b[63] = tele_seq;
+}
+
+/* page 5: the last independent per-port IR test (raw ADC counts and the calculated resistance) */
+static void tele_ir(uint8_t ph, uint32_t ms) REENT
+{
+    uint8_t k;
+    uint8_t XD *b = usb_page[UP_IR];
+    tele_head(b, 5, ms);
+    for (k = 0; k < NPORTS; k++) {
+        if (ph >= PH_RUN) {
+            tele_put16(b, 8 + 2 * k, ctx.out->ir_dbg_base[k]);
+            tele_put16(b, 20 + 2 * k, ctx.out->ir_dbg_loaded[k]);
+            tele_put16(b, 32 + 2 * k, ctx.out->ir_dbg_drop[k]);
+            tele_put16(b, 44 + 2 * k, ctx.out->ir_mohm[k]);
+        } else {
+            tele_put16(b, 8 + 2 * k, 0xFFFFu);
+            tele_put16(b, 20 + 2 * k, 0xFFFFu);
+            tele_put16(b, 32 + 2 * k, 0xFFFFu);
+            tele_put16(b, 44 + 2 * k, 0xFFFFu);
         }
     }
     b[63] = tele_seq;
@@ -103,6 +125,7 @@ void tele_pass(uint8_t ph)
     if (*ctx.screen == SCR_DEV) { tele_head(usb_page[UP_LIMITS], 3, ms); dev_tele(usb_page[UP_LIMITS]); usb_page[UP_LIMITS][63] = tele_seq; }
     else tele_limits(ph, ms);
     tele_charge(ph, ms);
+    tele_ir(ph, ms);
 }
 
 void tele_init(const tele_ctx_t XD *c)
