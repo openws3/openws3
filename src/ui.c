@@ -238,7 +238,7 @@ void ui_menu_init(void)
 void ui_menu_step(uint8_t selected, uint8_t values)
 {
     static const CODE char *const LABELS[4] = {
-        "BUTTON SOUND", "COMPLETION SOUND", "CHARGE PROGRESS", "CELL RESISTANCE"
+        "BUTTON SOUND", "COMPLETION SOUND", "CHARGE PROGRESS", "INTERNAL RESISTANCE"
     };
     uint8_t k;
     for (k = 0; k < 4; k++) {
